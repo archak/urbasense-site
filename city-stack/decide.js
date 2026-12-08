@@ -4,8 +4,8 @@
 window.Decide = (() => {
 'use strict';
 const { $, $$, esc, nfi, pct, people, hav, icon } = CS;
-let H, D, S, Z, pop, tot, map, baseL, canvas, deco, marks, tip, lineLayer, zones = [], hover = null, P = [], TB = [], Tno = null, grid = null, fitted = false, cache = {};
-const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null };
+let H, D, S, Z, pop, tot, map, baseL, canvas, deco, marks, tip, lineLayer, openLayer, xlayer, xsvg, zones = [], hover = null, P = [], TB = [], Tno = null, grid = null, fitted = false, cache = {}, RUN = 0, zonesShown = true, viewKey = 'city';
+const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null, x: {} };
 const SEQ = ['#cfe3fb', '#8dbdf2', '#3f8fe8', '#1c62bd', '#0d3a78'], NEED = ['#f3f1ec', '#fbd9b5', '#f5a55b', '#d9691a', '#93400a'], GRADE = { A: '#0d6b3a', B: '#4c9a52', C: '#c9a227', D: '#d9691a', E: '#b3261e' }, NONE = '#e4e7ea';
 const TASKS = [
   ['plan', 'Test a plan', 'Test a plan before it is built', 'Open a metro line, add buses or speed them up, and see who gains.'],
@@ -13,6 +13,24 @@ const TASKS = [
   ['site', 'Check a site', 'Is this site well connected?', 'Tap any place for a graded report, today and after committed lines open.'],
   ['gaps', 'Find the gaps', 'Which areas are underserved?', 'Where many people live but service is thin, as a priority list.'],
   ['metro', 'Metro so far', 'What has the metro delivered so far?', 'The city with and without the metro lines open today.']];
+// Decisions added from other files with Decide.register(). Each has an id (its address in the page), a group, and a
+// run(kit) function that fills the panel and the map with the same pieces the five built-in decisions use.
+const GROUPS = [['transit', 'Public transport'], ['roads', 'Roads and signals'], ['growth', 'Travel and growth'], ['monsoon', 'Monsoon']];
+const BUILTIN = TASKS.map(t => ({ id: t[0], short: t[1], title: t[2], blurb: t[3], group: 'transit' })), EXTRA = [], HOOK = { zone: null, map: null, leave: null }, EG = {};
+const ALL = () => BUILTIN.concat(EXTRA), taskOf = id => ALL().find(t => t.id === id);
+// Questions this page will answer in a later release. Home shows each as a card that does not open; a card goes
+// once a screen with its id is registered.
+const SOON = [{ id: 'sim', group: 'roads', icon: 'sim', title: 'What if the signals responded to traffic?', blurb: 'One corridor played second by second: today\'s signal plans beside retimed plans and signals that respond to the traffic in front of them.' },
+  { id: 'demand', group: 'growth', icon: 'demand', title: 'What would a fare, fuel or parking change do?', blurb: 'How many trips would move between car, two-wheeler, bus, train and metro, and what that does to traffic on the roads.' }];
+// The engine's own pages can add to a screen: Decide.extend(id, { ... }). A screen reads what was added from k.ext
+// and works the same without it.
+const EXT = {};
+function extend(id, x) { EXT[id] = Object.assign(EXT[id] || {}, x); }
+// A question typed on Home lands on a screen with its settings. settingsFor() merges settings into what a screen reads from
+// its state; asked() keeps what was typed, to show above the answer until the reader moves to another question.
+function settingsFor(id, o) { const t = taskOf(id); if (!t || !o) return; if (BUILTIN.includes(t)) { if (o.hub && S && S.hubs.some(h => h.id === o.hub)) ST.hub = o.hub; } else ST.x[id] = Object.assign(ST.x[id] || {}, o); }
+function asked(a) { ST.asked = a || null; ST.fresh = true; }
+function register(t) { if (taskOf(t.id)) return; EXTRA.push(t); if (S) { try { home(); } catch (e) { console.error(e); } if (ST.task === t.id) render(); } }
 const dec8 = b => { const s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 const planned = () => S.lines.filter(l => l.status !== 'open'), building = () => S.lines.filter(l => l.status === 'building');
 const hubIdx = () => S.hubs.findIndex(h => h.id === ST.hub), hubName = () => S.hubs[hubIdx()].name;
@@ -73,8 +91,8 @@ const overstate = () => { const k = S.sketch, g = (k.acc45_sketch - k.acc45_nome
 // ---------------------------------------------------------------- shared pieces of an answer
 const delta = (a, b, fmt, goodUp = true) => { if (fmt(a) === fmt(b)) return `<b class="num">${fmt(b)}</b>`; const good = goodUp ? b > a : b < a; return `<span class="was num">${fmt(a)}</span><span class="arr" aria-hidden="true">→</span><b class="num ${good ? 'up' : 'down'}">${fmt(b)}</b>`; };
 const tiles = list => `<div class="kpis">${list.map(t => `<div class="kpi"><div class="k">${t[0]}</div><div class="v">${t[1]}</div></div>`).join('')}</div>`;
-const REL = { high: ['High', 3, 'Use the figures as they stand.'], good: ['Good', 2, 'Read travel times to the nearest five minutes.'], ind: ['Indicative', 1, 'Use it to compare options, not as a forecast.'] };
-const rel = (lv, why) => `<div class="rel rel-${lv}" id="dc-rel"><div class="rel-h"><span class="dots" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= REL[lv][1] ? 'on' : ''}"></i>`).join('')}</span><b>Reliability: ${REL[lv][0]}</b></div><p>${why} ${REL[lv][2]}</p></div>`;
+const REL = { high: ['High', 3, 'Use the figures as they stand.'], good: ['Good', 2, 'Read travel times to the nearest five minutes.'], ind: ['Indicative', 1, 'Use it to compare options, not as a forecast.'], demo: ['Demonstration only', 0, 'The method is the real one. The inputs are sample data, so do not act on these numbers until the real source is connected.'] };
+const rel = (lv, why, use) => `<div class="rel rel-${lv}" id="dc-rel"><div class="rel-h"><span class="dots" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= REL[lv][1] ? 'on' : ''}"></i>`).join('')}</span><b>Reliability: ${REL[lv][0]}</b></div><p>${why} ${use != null && lv !== 'demo' ? use : REL[lv][2]}</p></div>`;
 let FIND = '';
 const finding = html => { FIND = `<div class="finding" id="dc-finding"><span class="tag">Finding</span><p>${html}</p></div>`; return ''; };
 const actions = () => `<div class="acts"><button class="btn pri" id="dc-note">${icon('note', 16)} Note for the file</button><a class="btn" href="#checks">${icon('evidence', 16)} See the checks</a></div>`;
@@ -220,15 +238,17 @@ function initMap() {
   for (const [n, z] of [['ddeco', 410], ['dmarks', 420]]) { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = 'none'; }
   canvas = L.canvas({ padding: 0.3 }); deco = L.canvas({ pane: 'ddeco', padding: 0.3 }); marks = L.canvas({ pane: 'dmarks', padding: 0.3 });
   tip = L.tooltip({ direction: 'top', offset: [0, -8], opacity: 1 }); lineLayer = L.layerGroup().addTo(map);
+  { const px = map.createPane('dx'); px.style.zIndex = 430; xsvg = L.svg({ pane: 'dx', padding: 0.3 }); xlayer = L.layerGroup().addTo(map); }
   map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { padding: [10, 10] }); baseL = CS.addBase(map);
   D.ewards.geom.forEach((g, i) => { const l = L.polygon(g.map(poly => poly.map(ring => ring.map(p => [p[1], p[0]]))), { renderer: canvas, weight: 0.5, color: '#ffffff', fillOpacity: 0.8 });
     l.on('mouseover', () => { hover = i; }); l.on('mouseout', () => { if (hover === i) hover = null; });
-    l.on('click', () => { if (ST.drawing) return; if (ST.task === 'site' || ST.task === 'gaps') { ST.sel = i; render(); if (ST.task === 'site' && window.matchMedia('(max-width:820px)').matches) $('#dc-out').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+    l.on('click', ev => { if (ST.drawing) return; if (HOOK.zone) { HOOK.zone(i, ev.latlng); return; } if (ST.task === 'site' || ST.task === 'gaps') { ST.sel = i; render(); if (ST.task === 'site' && window.matchMedia('(max-width:820px)').matches) $('#dc-out').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
     l.addTo(map); zones.push(l); });
-  map.on('click', e => { if (!ST.drawing || ST.task !== 'plan') return; ST.custom.stations.push([+e.latlng.lat.toFixed(5), +e.latlng.lng.toFixed(5)]); render(); });
-  map.on('mousemove', e => { if (hover == null || !tipText) { map.closeTooltip(tip); return; } tip.setLatLng(e.latlng).setContent(tipText(hover)); if (!map.hasLayer(tip)) map.openTooltip(tip); });
+  map.on('click', e => { if (HOOK.map && !ST.drawing) { HOOK.map(e.latlng); return; } if (!ST.drawing || ST.task !== 'plan') return; ST.custom.stations.push([+e.latlng.lat.toFixed(5), +e.latlng.lng.toFixed(5)]); render(); });
+  map.on('mousemove', e => { if (hover == null || !tipText || !zonesShown) { map.closeTooltip(tip); return; } tip.setLatLng(e.latlng).setContent(tipText(hover)); if (!map.hasLayer(tip)) map.openTooltip(tip); });
   map.on('mouseout', () => map.closeTooltip(tip));
-  S.lines.filter(l => l.status === 'open').forEach(l => { const pts = l.stations.map(s => [s[1], s[2]]); L.polyline(pts, { renderer: deco, color: '#ffffff', weight: 5, opacity: 0.9, interactive: false }).addTo(map); L.polyline(pts, { renderer: deco, color: l.color, weight: 2.6, opacity: 1, interactive: false }).addTo(map); });
+  openLayer = L.layerGroup().addTo(map);
+  S.lines.filter(l => l.status === 'open').forEach(l => { const pts = l.stations.map(s => [s[1], s[2]]); L.polyline(pts, { renderer: deco, color: '#ffffff', weight: 5, opacity: 0.9, interactive: false }).addTo(openLayer); L.polyline(pts, { renderer: deco, color: l.color, weight: 2.6, opacity: 1, interactive: false }).addTo(openLayer); });
   return true;
 }
 let tipText = null;
@@ -245,31 +265,71 @@ function drawLines(lines) {
     $('#dc-bar-undo').onclick = e => { e.stopPropagation(); ST.custom.stations.pop(); render(); }; $('#dc-bar-done').onclick = e => { e.stopPropagation(); ST.drawing = false; render(); }; }
 }
 function paint(o) {
-  if (!map) return; const hubMark = ST.task === 'plan' || ST.task === 'rank' || ST.task === 'metro';
+  if (!map) return; zonesShown = true; $('#dc-legend').hidden = false; const hubMark = ST.task === 'plan' || ST.task === 'rank' || ST.task === 'metro';
   zones.forEach((l, i) => { const v = o.val(i); let c = 0; while (c < o.breaks.length && v >= o.breaks[c]) c++; const sel = ST.sel === i && (ST.task === 'site' || ST.task === 'gaps');
-    l.setStyle({ fillColor: o.none && c === 0 ? NONE : o.cols[c], fillOpacity: o.none && c === 0 ? 0.45 : 0.8, color: sel ? '#0d1b2e' : '#ffffff', weight: sel ? 3.5 : 0.5 }); if (sel) l.bringToFront(); });
+    l.setStyle({ fillColor: o.none && c === 0 ? NONE : o.cols[c], fillOpacity: o.fill != null ? o.fill : o.none && c === 0 ? 0.45 : 0.8, color: sel ? '#0d1b2e' : o.line || '#ffffff', weight: sel ? 3.5 : 0.5, opacity: 1 }); if (sel) l.bringToFront(); });
   $('#dc-legend').innerHTML = `<div class="t">${esc(o.title)}</div>` + o.labels.map((t, i) => `<div class="row"><span class="sw" style="background:${o.none && i === 0 ? NONE : o.cols[i]}"></span>${t}</div>`).join('') + (hubMark ? `<div class="row"><span class="sw hubsw"></span>${esc(hubName())}</div>` : '');
-  tipText = i => { const z = Z[i], v = o.val(i); return `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(wardName(z.ward))}<br>${esc(o.title.split(':').pop().trim())}: ${ST.task === 'site' ? grade(v) : Math.abs(v) < 1 && v !== 0 ? pct(v) : nfi(v)}`; };
+  tipText = o.tip ? i => o.tip(i, Z[i]) : i => { const z = Z[i], v = o.val(i); return `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(wardName(z.ward))}<br>${esc(o.title.split(':').pop().trim())}: ${ST.task === 'site' ? grade(v) : Math.abs(v) < 1 && v !== 0 ? pct(v) : nfi(v)}`; };
+}
+
+function zonesOff() { zonesShown = false; tipText = null; zones.forEach(l => l.setStyle({ fillOpacity: 0, opacity: 0 })); if (map) map.closeTooltip(tip); }
+function cityView() { if (!map || viewKey === 'city') return; viewKey = 'city'; const ph = window.matchMedia('(max-width:820px)').matches; map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); }
+function stage(html) { const g = $('#dc-stage'); if (!g) return null; g.hidden = html == null; if (html != null) g.innerHTML = html; return g; }
+function views(list, cur, cb) { const v = $('#dc-views'); if (!v) return; v.hidden = !list; if (!list) { v.innerHTML = ''; return; }
+  v.innerHTML = list.map(x => `<button data-v="${x[0]}" aria-pressed="${x[0] === cur}">${x[1]}</button>`).join(''); $$('button', v).forEach(b => b.onclick = () => cb(b.dataset.v)); }
+// what an answer rests on: one plain line, and a warning when any input is sample data. A stamp carries either a
+// plain label for the kind of data, or the id of a source in the list the engine's own pages bring with them.
+function basis(provs) {
+  const name = x => x.label || ((window.SOURCES || []).find(y => y.id === x.source) || {}).n || x.source, list = (provs || []).filter(Boolean), smp = list.filter(x => x.mode === 'sample'), rest = list.filter(x => x.mode !== 'sample');
+  const word = { live: 'called live', supplied: 'supplied file', snapshot: 'kept in the build' }, uniq = a => [...new Map(a.map(x => [name(x), x])).values()];
+  const restTxt = uniq(rest).map(x => `${esc(name(x))} (${word[x.mode] || x.mode})`).join(', ');
+  if (!smp.length) return restTxt ? `<div class="basis"><b>Rests on:</b> ${restTxt}.</div>` : '';
+  return `<div class="basis smp"><b>Sample data in use</b> in place of: ${uniq(smp).map(x => esc(name(x))).join('; ')}. It is generated in the real format, because the real source needs an agreement or a purchase. The numbers show what this screen does, not what is on the ground.${CS.internal ? ' <a href="#sources">What it takes to connect</a>.' : ''}${restTxt ? ` <span class="muted">Real inputs: ${restTxt}.</span>` : ''}</div>`;
+}
+// a figure from a check or an assumption, written the way a reader expects
+const val = v => typeof v !== 'number' ? esc(String(v)) : v > 0 && v < 1 ? pct(v) : Number.isInteger(v) ? nfi(v) : (Math.round(v * 10) / 10).toLocaleString('en-IN');
+// checks on an answer: the full list where the engine supplies it, and otherwise the count of how many passed
+const checks = (list, title) => list && !Array.isArray(list) ? (list.total ? `<p class="hint chkline">${icon('check', 15)} ${list.passed} of ${list.total} checks on this answer passed.</p>` : '') : !list || !list.length ? '' : `<details class="fold"><summary>${title || 'Checks on this answer'} (${list.filter(c => c.ok).length} of ${list.length} passed)</summary><div class="chk">${list.map(c => `<div><span class="pill ${c.ok ? 'good' : 'warn'}">${c.ok ? 'Passed' : 'Not met'}</span><div><b>${esc(c.name)}</b><small>${esc(c.what)}: ${val(c.value)}. Target: ${esc(String(c.target))}.</small></div></div>`).join('')}</div></details>`;
+const assume = (list, title) => !list || !list.length ? '' : `<details class="fold"><summary>${title || 'Assumptions behind this answer'}</summary><div class="chk">${list.map(a => `<div><div><b>${esc(a.name)}</b><small>${val(a.value)} ${esc(a.unit || '')} · ${esc(a.basis)}</small></div></div>`).join('')}</div></details>`;
+const gradeOf = (snap, provs) => (provs || (snap && snap.prov) || []).some(x => x && x.mode === 'sample') ? 'demo' : (snap && snap.reliability && snap.reliability.grade) || 'ind';
+function kitFor(t, token) {
+  const alive = () => token === RUN && ST.task === t.id, st = ST.x[t.id] = ST.x[t.id] || {};
+  return { $, $$, esc, nfi, pct, people, icon, hav, mins, cap, plain, D, S, Z, pop, tot, map, L: window.L, layer: xlayer, svg: xsvg, canvas: marks, deco, state: st, alive, REL, SEQ, NEED, GRADE, NONE,
+    load: H.load, pub: CS.pub, api: CS.api, get engine() { return CS.engine; }, get internal() { return CS.internal; }, ext: EXT[t.id] || {}, wardName,
+    rerender: () => { if (ST.task === t.id) render(); },
+    inputs: html => { if (alive()) $('#dc-in').innerHTML = html; },
+    finding, tiles, bars, rel, actions, delta, basis, gradeOf, checks, assume, val,
+    out: (html, strip, note) => { if (alive()) out(html, strip, note); },
+    paint: o => { if (!alive()) return; if (!o.keepView) cityView(); paint(o); }, zonesOff: () => { if (alive()) zonesOff(); }, cityView: () => { if (alive()) cityView(); },
+    legend: html => { if (!alive()) return; const g = $('#dc-legend'); g.hidden = !html; g.innerHTML = html || ''; },
+    fit: (bounds, key, opt) => { if (!alive() || !map || viewKey === key) return; viewKey = key; map.fitBounds(bounds, Object.assign({ padding: [30, 30], animate: false }, opt || {})); },
+    stage: html => alive() ? stage(html) : null, views: (list, cur, cb) => { if (alive()) views(list, cur, cb); },
+    onZone: fn => { if (alive()) HOOK.zone = fn; }, onMap: fn => { if (alive()) HOOK.map = fn; }, onLeave: fn => { if (alive()) HOOK.leave = fn; },
+    example: text => { EG[t.id] = text; const e = $(`[data-eg="${t.id}"]`); if (e) { e.innerHTML = text; e.hidden = false; } } };
+}
+function runExtra(t) {
+  const token = RUN; $('#dc-in').innerHTML = ''; $('#dc-find').innerHTML = ''; $('#dc-out').innerHTML = '<p class="hint">Working it out.</p>'; $('#dc-strip').hidden = true; drawLines([]);
+  Promise.resolve().then(() => t.run(kitFor(t, token))).catch(e => { console.error(e); if (token !== RUN) return; $('#dc-find').innerHTML = ''; $('#dc-out').innerHTML = `<div class="empty">${icon('info', 28)}<p><b>This answer is not in this build yet.</b><br>${esc(e.message || String(e))}</p></div>`; });
 }
 
 // ---------------------------------------------------------------- note for the file
 function openNote() {
-  const N = ST.note; if (!N) return; const img = map ? CS.snapshot(map, baseL && baseL.labels) : null, d = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+  const N = ST.note; if (!N) return; const img = N.fig !== undefined ? N.fig : map ? CS.snapshot(map, baseL && baseL.labels) : null, d = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
   const tbl = N.table ? `<table class="ntbl"><thead><tr>${N.table[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${N.table[1].map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
   const rows = N.rows ? `<table class="ntbl kv2"><tbody>${N.rows.map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('')}</tbody></table>` : '';
   const list = N.list && N.list[1].length ? `<h3>${esc(N.list[0])}</h3><table class="ntbl kv2"><tbody>${N.list[1].map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('')}</tbody></table>` : '';
-  $('#note-page').innerHTML = `<header><div class="nb">${CS.logo(22)}<span>Urbasense City Stack</span></div><div class="nd">Greater Mumbai · ${d}</div></header>
-    <p class="nk">Note for the file</p><h1>${esc(N.title)}</h1><div class="nf"><b>Finding.</b> ${esc(N.finding)}</div>
-    <div class="ncols"><div>${rows}${tbl ? '' : list}<h3>How far to trust it</h3><p>${esc(N.rel)}</p></div>${img ? `<figure><img src="${img}" alt="Map for this finding"><figcaption>${esc(plain($('#dc-legend .t').outerHTML))}</figcaption></figure>` : ''}</div>${tbl}
-    <h3>Basis</h3><p>Door-to-door public transport times in the morning peak (08:00 to 09:00) between ${S.nz} electoral wards, from the BEST, suburban rail and metro timetables, with walking at ${S.assume.walk_kmh} km/h. Residents from Census 2011 placed on a 100 m grid. BEST supply is reconciled to the fleet of ${nfi(S.combos[0].f)} buses at ${S.assume.km_per_bus} km a day and ${S.assume.base_kmh} km/h. Every model and check is listed under Evidence.</p>
-    <h3>Limits</h3><p>The figures describe travel time and reach by public transport. They are not ridership or road-traffic forecasts. Population is from 2011. Zones cover Greater Mumbai only.</p>
-    <footer>Prepared with Urbasense City Stack. Open data: India_GTFS, DataMeet, MCGM, OpenStreetMap.</footer>`;
+  $('#note-page').innerHTML = `<header><div class="nb">${CS.logo(26)}<span class="nbw">${CS.wordmark(19)}<span>City Stack</span></span></div><div class="nd">Greater Mumbai · ${d}</div></header>
+    <p class="nk">Note for the file</p><h1>${esc(N.title)}</h1><div class="nf"><b>Finding.</b> ${esc(N.finding)}</div>${N.sample ? `<div class="nsample"><b>Sample data.</b> ${esc(N.sample)}</div>` : ''}
+    <div class="ncols"><div>${rows}${tbl ? '' : list}<h3>How far to trust it</h3><p>${esc(N.rel)}</p></div>${img ? `<figure><img src="${img}" alt="Map for this finding"><figcaption>${esc(N.figcap || plain(($('#dc-legend .t') || { outerHTML: '' }).outerHTML))}</figcaption></figure>` : ''}</div>${tbl}
+    <h3>Basis</h3><p>${N.basis ? esc(N.basis) : `Door-to-door public transport times in the morning peak (08:00 to 09:00) between ${S.nz} electoral wards, from the BEST, suburban rail and metro timetables, with walking at ${S.assume.walk_kmh} km/h. Residents from Census 2011 placed on a 100 m grid. BEST supply is reconciled to the fleet of ${nfi(S.combos[0].f)} buses at ${S.assume.km_per_bus} km a day and ${S.assume.base_kmh} km/h. Every model and check is listed under Evidence.`}</p>
+    <h3>Limits</h3><p>${N.limits ? esc(N.limits) : `The figures describe travel time and reach by public transport. They are not ridership or road-traffic forecasts. Population is from 2011. Zones cover Greater Mumbai only.`}</p>
+    <footer>${esc(N.foot || 'Prepared with Urbasense City Stack. Open data: India_GTFS, DataMeet, MCGM, OpenStreetMap.')}</footer>`;
   $('#note').hidden = false; document.body.classList.add('noting'); $('#note-copied').textContent = '';
 }
-function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.finding}\n`; if (N.rows) t += '\n' + N.rows.map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; if (N.table) t += '\n' + [N.table[0]].concat(N.table[1]).map(r => r.join(' | ')).join('\n') + '\n'; if (N.list && N.list[1].length) t += `\n${N.list[0]}\n` + N.list[1].map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; return t + `\nHow far to trust it. ${N.rel}\n\nSource: Urbasense City Stack, Greater Mumbai.`; }
+function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.finding}\n` + (N.sample ? `\nSample data. ${N.sample}\n` : ''); if (N.rows) t += '\n' + N.rows.map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; if (N.table) t += '\n' + [N.table[0]].concat(N.table[1]).map(r => r.join(' | ')).join('\n') + '\n'; if (N.list && N.list[1].length) t += `\n${N.list[0]}\n` + N.list[1].map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; return t + `\nHow far to trust it. ${N.rel}\n\nSource: Urbasense City Stack, Greater Mumbai.`; }
 
 // ---------------------------------------------------------------- tour
-const TOUR = [['#dc-switch', 'Start with the decision', 'Five questions an authority asks. Pick the one in front of you.'], ['#dc-in', 'Set it up', 'Choose a plan, a place or a destination. Nothing here needs training.'], ['#dc-finding', 'Read the finding', 'One sentence you can repeat in a meeting, with the numbers under it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
+const TOUR = [['#dc-switch', 'Start with the decision', 'The questions an authority asks, in groups. Pick the one in front of you.'], ['#dc-in', 'Set it up', 'Choose a plan, a place or a destination. Nothing here needs training.'], ['#dc-finding', 'Read the finding', 'One sentence you can repeat in a meeting, with the numbers under it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
 function tour(i = 0) {
   const T = $('#tour'); if (i >= TOUR.length) { T.hidden = true; return; } if (location.hash.slice(1) !== ST.task) { location.hash = '#' + ST.task; }
   const [sel, h, p] = TOUR[i], el = $(sel); if (!el) return tour(i + 1); el.scrollIntoView({ block: 'center' });
@@ -282,18 +342,30 @@ function tour(i = 0) {
 
 // ---------------------------------------------------------------- screen
 function render() {
-  const t = TASKS.find(x => x[0] === ST.task);
-  $('#dc-switch').innerHTML = TASKS.map(x => `<a href="#${x[0]}" class="${x[0] === ST.task ? 'on' : ''}" ${x[0] === ST.task ? 'aria-current="true"' : ''}>${icon(x[0], 17)}<span>${x[1]}</span></a>`).join('');
-  $('#dc-q').innerHTML = `<h2>${t[2]}</h2>`;
+  let t = taskOf(ST.task); if (!t) { ST.task = 'plan'; t = taskOf('plan'); }
+  const groups = GROUPS.filter(g => ALL().some(x => x.group === g[0])), first = g => ALL().find(x => x.group === g).id;
+  $('#dc-switch').innerHTML = (groups.length > 1 ? `<div class="dc-groups">${groups.map(g => `<a href="#${first(g[0])}" class="${g[0] === t.group ? 'on' : ''}">${g[1]}</a>`).join('')}</div>` : '') +
+    `<div class="dc-tasks">${ALL().filter(x => x.group === t.group).map(x => `<a href="#${x.id}" class="${x.id === ST.task ? 'on' : ''}" ${x.id === ST.task ? 'aria-current="true"' : ''}>${icon(x.icon || x.id, 17)}<span>${x.short}</span></a>`).join('')}</div>`;
+  if (ST.asked && ST.asked.id !== ST.task) ST.asked = null; const A = ST.asked;
+  $('#dc-q').innerHTML = (A ? `<div class="asked"><p><span>You asked</span> “${esc(A.q)}”</p><p class="und">This is the nearest question on this page${A.say ? `, set to ${esc(A.say)}` : ''}.${A.others && A.others.length ? ' Or: ' + A.others.map(o => `<a href="#${o.id}">${esc(o.title)}</a>`).join(' · ') : ''}</p><button id="asked-x" aria-label="Hide this">${icon('x', 15)}</button></div>` : '') + `<h2>${t.title}</h2>`;
+  if (A) $('#asked-x').onclick = () => { ST.asked = null; const b = $('#dc-q .asked'); if (b) b.remove(); };
   if (ST.task !== 'plan') ST.drawing = false; if (ST.task !== 'site' && ST.task !== 'gaps') ST.sel = null;
-  FIND = ''; try { ({ plan, rank, site, gaps, metro })[ST.task](); } catch (e) { $('#dc-find').innerHTML = ''; $('#dc-out').innerHTML = `<p style="color:var(--bad)">This answer could not be worked out (${esc(e.message)}).</p>`; console.error(e); }
-  const cur = $('#dc-switch a.on'); if (cur && cur.scrollIntoView && window.matchMedia('(max-width:820px)').matches) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+  RUN++; if (HOOK.leave) { try { HOOK.leave(); } catch (e) { console.error(e); } } HOOK.zone = HOOK.map = HOOK.leave = null; if (xlayer) xlayer.clearLayers(); stage(null); views(null); const lg = $('#dc-legend'); if (lg) lg.hidden = false;
+  // a decision can ask for the open metro lines to be left off its map (metro: false), where coloured lines would read as part of the answer
+  if (map && openLayer) { const want = t.metro !== false; if (want !== map.hasLayer(openLayer)) { if (want) openLayer.addTo(map); else map.removeLayer(openLayer); } }
+  FIND = '';
+  if (t.run) runExtra(t);
+  else { cityView(); try { ({ plan, rank, site, gaps, metro })[ST.task](); } catch (e) { $('#dc-find').innerHTML = ''; $('#dc-out').innerHTML = `<p style="color:var(--bad)">This answer could not be worked out (${esc(e.message)}).</p>`; console.error(e); } }
+  const cur = $('#dc-switch .dc-tasks a.on'); if (cur && cur.scrollIntoView && window.matchMedia('(max-width:820px)').matches) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 function home() {
   const X = siteData(), Rb = X.R, order = Z.map((z, i) => i).sort((a, b) => Z[b].gap - Z[a].gap).slice(0, 20), res = order.reduce((s, i) => s + Z[i].pop, 0);
   Tno = Tno || dec8(S.t_nometro); const Rm = measure(Tno, mat(0), 'BKC'), rk = planned().map(l => ({ l, R: measure(mat(0), sketch(mat(0), [l]), 'BKC') })).sort((a, b) => b.R.save10 - a.R.save10)[0];
   const eg = { plan: `Finishing the lines under construction brings ${people(Rb.in45_1 - Rb.in45_0)} more residents within 45 minutes of BKC.`, rank: `${rk.l.short} helps most: ${people(rk.R.save10)} residents save 10 minutes or more to BKC.`, site: `Every part of the city graded A to E on four tests, today and after committed lines.`, gaps: `${people(res)} residents live in the 20 areas where service lags density most.`, metro: `The open lines put ${people(Rm.in45_1 - Rm.in45_0)} more residents within 45 minutes of BKC.` };
-  $('#jobs').innerHTML = TASKS.map(t => `<a class="job" href="#${t[0]}"><span class="ji">${icon(t[0], 22)}</span><b>${t[2]}</b><p>${t[3]}</p><span class="eg">${eg[t[0]]}</span><span class="go">Open ${icon('arrow', 16)}</span></a>`).join('');
+  Object.assign(EG, eg, Object.fromEntries(Object.entries(EG).filter(([k]) => !(k in eg))));
+  const soon = SOON.filter(x => !taskOf(x.id)), groups = GROUPS.filter(g => ALL().some(x => x.group === g[0]) || soon.some(x => x.group === g[0]));
+  const later = g => soon.filter(x => x.group === g).map(t => `<div class="job soon"><span class="ji">${icon(t.icon, 22)}</span><b>${t.title}</b><p>${t.blurb}</p><span class="go">Coming soon</span></div>`).join('');
+  $('#jobs').innerHTML = groups.map(g => `${groups.length > 1 ? `<h3 class="jobs-h">${g[1]}</h3>` : ''}<div class="jobs">${ALL().filter(x => x.group === g[0]).map(t => `<a class="job" href="#${t.id}"><span class="ji">${icon(t.icon || t.id, 22)}</span><b>${t.title}</b><p>${t.blurb}</p><span class="eg" data-eg="${t.id}"${EG[t.id] ? '' : ' hidden'}>${EG[t.id] || ''}</span><span class="go">Open ${icon('arrow', 16)}</span></a>`).join('')}${later(g[0])}</div>`).join('');
   const c = D.summary.city;
   $('#trust').innerHTML = [[people(D.summary.pop), 'residents covered, Census 2011'], [nfi(D.summary.csa.connections), 'timetabled connections in the morning peak'], [String(S.nz), 'zones with door-to-door travel times'], [pct(S.sketch.test.within5), 'of test trips within 5 minutes on held-out metro lines']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
 }
@@ -303,13 +375,13 @@ function init(helpers) {
   $('#note-x').onclick = () => { $('#note').hidden = true; document.body.classList.remove('noting'); };
   $('#note-copy').onclick = () => { const done = m => { $('#note-copied').textContent = m; }; try { navigator.clipboard.writeText(noteText()).then(() => done('Copied'), () => done('Copy is blocked here. Select the text instead.')); } catch (e) { done('Copy is blocked here. Select the text instead.'); } };
   const pr = $('#note-print'); if (/claude|anthropic/i.test(location.hostname)) pr.hidden = true; pr.onclick = () => { try { window.print(); } catch (e) {} };
-  $$('[data-tour]').forEach(b => b.onclick = e => { e.preventDefault(); if (!['plan', 'rank', 'site', 'gaps', 'metro'].includes(location.hash.slice(1))) location.hash = '#plan'; setTimeout(() => tour(0), 350); });
+  $$('[data-tour]').forEach(b => b.onclick = e => { e.preventDefault(); if (!BUILTIN.some(t => t.id === location.hash.slice(1))) location.hash = '#plan'; setTimeout(() => tour(0), 350); });
   try { home(); } catch (e) { console.error(e); }
   const ok = initMap(); render(); return ok;
 }
 function show(task) {
-  if (task && task !== ST.task) { ST.task = task; if (S) render(); const p = $('#dc-panel'); if (p) p.scrollTop = 0; }
+  if (task && (task !== ST.task || ST.fresh)) { ST.task = task; ST.fresh = false; if (S) render(); const p = $('#dc-panel'); if (p) p.scrollTop = 0; }
   if (!map) return; setTimeout(() => { map.invalidateSize(); if (!fitted && $('#dmap').offsetWidth > 0) { fitted = true; const ph = window.matchMedia('(max-width:820px)').matches; if (ph && window.IntersectionObserver) new IntersectionObserver(es => document.body.classList.toggle('findhid', !es[0].isIntersecting), { root: $('#main'), rootMargin: `-${$('#dc-mapbox').offsetHeight}px 0px 0px 0px` }).observe($('#dc-q')); map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); } }, 60);
 }
-return { init, show, repaint: () => { if (map && S) render(); }, tasks: TASKS.map(t => t[0]) };
+return { init, show, register, extend, preset: settingsFor, asked, list: () => ALL().map(t => ({ id: t.id, title: t.title, short: t.short, group: t.group })), rerun: () => { cache = {}; if (map && S && ST.task) render(); }, has: id => !!taskOf(id), groupOf: id => (taskOf(id) || {}).group, repaint: () => { if (map && S) render(); }, tasks: () => ALL().map(t => t.id) };
 })();

@@ -12,8 +12,7 @@ const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e)
 const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 const D = {};                 // loaded data
-const cache = {};
-const load = name => cache[name] || (cache[name] = fetch('data/' + name + '.json').then(r => { if (!r.ok) throw new Error(name + ' ' + r.status); return r.json(); }));
+const load = CS.load;
 const S = { unit: 'ward', ind: 'dens', hub: 'BKC', sel: null, from: null, live: null, tab: 'map' };
 const SEQ = ['#cce3fd', '#84b9f3', '#338ced', '#1b64be', '#0e3d7e'];
 const DIV = ['#1b64be', '#84b9f3', '#e2e5e3', '#f29c98', '#c7302f'];
@@ -32,7 +31,6 @@ const srcUrl = id => window.SOURCES.find(s => s.id === id).url;
 const API = {
   status: 'https://maps.reclaim.city/mumbai/rt/status.json',
   cpcb: (key, limit, offset) => `https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69?api-key=${encodeURIComponent(key)}&format=json&filters%5Bcity%5D=Mumbai&limit=${limit}&offset=${offset}`,
-  tomtom: (key, lat, lon) => `https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/12/json?point=${lat},${lon}&unit=KMPH&key=${encodeURIComponent(key)}`,
   overpass: q => 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q)
 };
 
@@ -45,7 +43,7 @@ async function detectMode() {
   m.title = ok ? 'This page can reach outside data services.' : 'This page cannot reach outside data services. Stored data only.';
   for (const id of ['l-live', 'l-aq', 'l-base']) { const c = $('#' + id); c.disabled = !ok; if (!ok) c.parentElement.classList.add('muted'); }
   if (ok) { $('#l-base').checked = true; toggleBase(); }
-  renderSources(); renderLive(); renderProfile();
+  PAGES.sources(); renderLive(); renderProfile();
 }
 
 // ------------------------------------------------------------------ indicators
@@ -322,136 +320,80 @@ function barChart(host, o) {     // vertical bars over time
   host.classList.add('chart'); host.innerHTML = s + '</svg>';
 }
 
-// ------------------------------------------------------------------ sources tab
-const ACC = { snap: ['In this build', 'good'], live: ['Live, no key', 'info'], key: ['Live, with a key', 'info'], open: ['Public, not wired yet', 'pending'], gated: ['Needs an agreement', 'warn'] };
-const testState = {}; let srcFilter = 'all', srcDomain = 'all';
-function renderSources() {
-  const host = $('#sources'); if (!host) return; const all = window.SOURCES;
-  const cnt = k => all.filter(s => s.a === k).length;
-  const list = all.filter(s => (srcFilter === 'all' || s.a === srcFilter) && (srcDomain === 'all' || s.d === srcDomain));
-  host.innerHTML = `<div><h2>Every source, and how to reach it</h2><p class="lede" style="margin-top:6px">A city platform is only as good as its inventory. This registry lists what is loaded, what is called live, what is public but not yet wired, and what sits behind an agreement. Nothing is counted as available unless this app can read it.</p></div>
-  <div class="grid g4"><div class="card stat"><div class="v num">${all.length}</div><div class="k">sources catalogued</div></div><div class="card stat"><div class="v num">${cnt('snap')}</div><div class="k">loaded into this build</div></div><div class="card stat"><div class="v num">${cnt('live') + cnt('key')}</div><div class="k">called live from the browser</div><div class="s">${S.live ? 'Connection is up' : S.live === false ? 'Blocked in this preview' : 'Checking'}</div></div><div class="card stat"><div class="v num">${cnt('open')}</div><div class="k">public, not wired yet</div></div><div class="card stat"><div class="v num">${cnt('gated')}</div><div class="k">need an agreement</div></div></div>
-  ${S.live === false ? '<div class="notice">This preview runs in a sandbox that blocks calls to outside servers, so the Test buttons cannot run here. Each live source was called successfully from a normal browser on 2 Dec 2026. Host these same files on any web server and the buttons work.</div>' : ''}
-  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div class="chips" id="sf">${[['all', 'All']].concat(Object.entries(ACC).map(([k, v]) => [k, v[0]])).map(([k, l]) => `<button class="chip" data-f="${k}" aria-pressed="${srcFilter === k}">${l}</button>`).join('')}</div>
-  <select id="sd" style="width:auto" aria-label="Domain"><option value="all">All domains</option>${window.DOMAINS.map(d => `<option${srcDomain === d ? ' selected' : ''}>${d}</option>`).join('')}</select>
-  <button class="btn" id="testall"${S.live ? '' : ' disabled'}>Test every live source</button></div>
-  <div class="card" style="padding:0">${list.map(s => `<div class="src"><h3>${esc(s.n)}</h3><span class="pill ${ACC[s.a][1]}">${ACC[s.a][0]}</span>
-    <div class="meta"><span>${esc(s.h)}</span><span>${esc(s.d)}</span>${s.g ? `<span>${esc(s.g)}</span>` : ''}<span>${esc(s.lic || '')}</span></div>
-    <div class="note">${esc(s.w)}${s.v ? ' <span class="muted">' + esc(s.v) + '.</span>' : ''}${s.note ? ' <span class="muted">' + esc(s.note) + '</span>' : ''}</div>
-    <div class="act">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${s.a === 'live' || s.a === 'key' ? 'Endpoint' : 'Source'}</a>` : ''}${s.use ? `<span class="muted">Used for: ${esc(s.use)}</span>` : ''}${CONN[s.id] ? `<button class="btn" data-test="${s.id}"${S.live ? '' : ' disabled'}>Test</button><span id="t-${s.id}">${testState[s.id] || ''}</span>` : ''}</div></div>`).join('') || '<p style="padding:14px" class="muted">No source matches these filters.</p>'}</div>
-  <div class="card"><h3>Files this build produces</h3><p class="small muted" style="margin:4px 0 8px">Each is a plain JSON file served beside the page, so another system can read the same numbers the map shows.</p><div class="chips">${['summary', 'wards', 'ewards', 'stops', 'busnet', 'rail', 'slums', 'grid', 'tt'].map(f => `<a class="code" href="data/${f}.json" target="_blank" rel="noopener">data/${f}.json</a>`).join('')}</div></div>`;
-  $$('#sf .chip').forEach(b => b.onclick = () => { srcFilter = b.dataset.f; renderSources(); });
-  $('#sd').onchange = e => { srcDomain = e.target.value; renderSources(); };
-  $$('[data-test]').forEach(b => b.onclick = () => runTest(b.dataset.test));
-  $('#testall').onclick = async () => { for (const id of Object.keys(CONN)) await runTest(id); };
-}
-async function runTest(id) {
-  const set = h => { testState[id] = h; const e = $('#t-' + id); if (e) e.innerHTML = h; };
-  set('<span class="muted">Calling</span>'); const t0 = performance.now();
-  try { const msg = await CONN[id](); set(`<span class="pill good">OK</span> ${esc(msg)}, ${Math.round(performance.now() - t0)} ms`); }
-  catch (e) { set(`<span class="pill bad">Failed</span> ${esc(e.message)}`); }
-}
-const CONN = {
-  rt_vp: async () => { const j = await getJSON(srcUrl('rt_vp')); return `${nfi((j.entity || []).length)} buses reporting`; },
-  rt_tu: async () => { const j = await getJSON(srcUrl('rt_tu')); return `${nfi((j.entity || []).length)} trips with predictions`; },
-  om_wx: async () => { const j = await getJSON(srcUrl('om_wx')); return `${j.current.temperature_2m} °C now, ${j.hourly.time.length} hourly steps`; },
-  om_aq: async () => { const j = await getJSON(srcUrl('om_aq')); return `${j.length} points, PM2.5 ${j[0].current.pm2_5} µg/m³`; },
-  om_sea: async () => { const j = await getJSON(srcUrl('om_sea')); return `${j.hourly.time.length} hourly sea levels`; },
-  overpass: async () => { const j = await getJSON(API.overpass('[out:json][timeout:25];node["railway"="station"](18.89,72.77,19.28,72.99);out 300;'), 45000); return `${nfi(j.elements.length)} station nodes`; },
-  usgs: async () => { const j = await getJSON(srcUrl('usgs')); return `${j.features.length} events`; },
-  osm_tiles: async () => { const r = await fetch('https://tile.openstreetmap.org/11/1438/913.png'); if (!r.ok) throw new Error('HTTP ' + r.status); return `tile of ${nfi((await r.blob()).size)} bytes`; },
-  cpcb: async () => { const j = await getJSON(API.cpcb(store.get('k_datagov') || SAMPLE_KEY, 10, 0)); return `${nfi(j.total)} rows for Mumbai`; },
-  tomtom: async () => { const k = store.get('k_tomtom'); if (!k) throw new Error('add your TomTom key on the Live tab'); const j = await getJSON(API.tomtom(k, 19.0653, 72.869)); return `${j.flowSegmentData.currentSpeed} km/h at BKC`; }
-};
+// ------------------------------------------------------------------ evidence pages, in brief
+// These three pages say what the app rests on and how far to trust it. The full record behind them (each model's
+// inputs and steps, the figures behind each check, the whole source list) is kept by the engine for the people who run it.
+const PAGES = { sources: renderSources, models: renderModels, checks: renderChecks }, SHOWN = {};
+const GRADE = { high: ['High', 'good'], good: ['Good', 'good'], ind: ['Indicative', 'warn'], demo: ['Demonstration only', 'pending'] };
+// models the engine builds, each with the screen that shows it and the data file its trust statement is read from
+const BUILT = [['signals', 'signals', 'Signal timing on a corridor', 'How should the signals along a main road be timed?'], ['sim', 'sim', 'Traffic simulation', 'How does the road behave, vehicle by vehicle, under each way of running the signals?'],
+  ['demand', 'demand', 'Travel demand', 'How many trips are made, between where, and by which mode, if fares, fuel or a metro line change?'], ['monsoon', 'flood', 'Monsoon flooding', 'Where does water collect in heavy rain, and who lives there?'],
+  ['buses', 'busspeed', 'Measured bus speeds', 'How fast are the buses really running?'], ['roads', 'roads', 'Car against public transport', 'Which is faster to each job centre, and for whom?'], ['safety', 'safety', 'Road-safety screening', 'Where should road-safety work start?']];
+const trustOf = d => { const r = d && (d.reliability || (d.screen && d.screen.reliability)), pv = d && (d.prov || (d.screen && d.screen.prov) || []), ck = d && (d.checks || (d.screen && d.screen.checks));
+  return r ? { grade: [].concat(pv).some(x => x && x.mode === 'sample') ? 'demo' : r.grade, why: r.why, checks: Array.isArray(ck) ? { passed: ck.filter(c => c.ok).length, total: ck.length } : ck } : null; };
+async function builtModels() { const have = BUILT.filter(m => window.Decide && window.Decide.has(m[0])); return (await Promise.all(have.map(m => load(m[1]).then(d => [m, trustOf(d)]).catch(() => null)))).filter(x => x && x[1]); }
 
-// ------------------------------------------------------------------ models tab
+function renderSources() {
+  const host = $('#sources'), src = window.SOURCES || []; if (!host) return;
+  host.innerHTML = `<div><h2>Data credits</h2><p class="lede" style="margin-top:6px">City Stack is built on open data, credited here as each licence asks, and on data that agencies and suppliers share under agreement. An answer that rests on sample data says so on its own screen.</p></div>
+  ${(window.DOMAINS || []).map(d => { const rows_ = src.filter(x => x.d === d); return rows_.length ? `<div class="card"><h3>${esc(d)}</h3><div class="tablewrap" style="border:0;margin-top:6px"><table><tr><th>Data</th><th>From</th><th>Licence</th></tr>${rows_.map(x => `<tr><td>${esc(x.n)}</td><td>${x.h ? esc(x.h) : '<span class="muted">Open feed</span>'}</td><td class="small muted">${x.lic ? esc(x.lic) : ''}</td></tr>`).join('')}</table></div></div>` : ''; }).join('')}
+  <p class="small muted" style="max-width:70ch">Further sources are held or planned under agreement or licence and are not listed here.</p>`;
+}
+
 function renderModels() {
-  const s = D.summary, B = s.agency.BEST, c = s.city, host = $('#models');
-  const model = (title, status, pill, rows_) => `<div class="card model stripe ${pill}"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start;flex-wrap:wrap"><h3>${title}</h3><span class="pill ${pill}">${status}</span></div><dl>${rows_.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>`;
-  host.innerHTML = `<div><h2>Seven models, each tied to a check</h2><p class="lede" style="margin-top:6px">Every model here runs on data in the Sources tab and states what it was calibrated to and what has not been validated. Where open data cannot support a claim, the model is listed as waiting for a source instead of being faked.</p></div>
+  const s = D.summary, c = s.city, host = $('#models'); if (!host) return;
+  const works = [['Where people live', 'Where do the 12.44 million residents live, block by block?', 'warn', 'Adds up to ward totals', 'Adds up to the Census total for every ward. Not yet compared with an outside population map.'],
+    ['Bus service on the road', 'How much bus service really runs through the day?', 'good', 'Matched to the fleet', 'Matched to the number of buses BEST has and the distance they run.'],
+    ['Bus journey times', 'How long does a bus take between stops?', 'good', 'Matched to published speed', 'Matched to the average speed BEST publishes. One speed for all routes and hours.'],
+    ['Walking access to public transport', 'Who can walk to a useful bus stop or station?', 'warn', 'Partly checked', 'Distances are straight lines. Figures for slum residents are firmer, because their homes are mapped.'],
+    ['Door-to-door travel times', 'How long does a morning trip take between any two parts of the city?', 'pending', 'Not yet checked', 'Built from timetables. Not yet compared with timed journeys.'],
+    ['Service gaps', 'Where is the mismatch between people and connectivity largest?', 'pending', 'Screening index', 'A ranking that says where to look first. It carries the limits of the rows above.'],
+    ['What-if scenarios', 'What changes if a line opens, the fleet grows or buses speed up?', 'good', 'Tested on lines held back', `Tested on metro lines it was not tuned on: ${pct(s.sketch.test.within10)} of trips come within 10 minutes of a full run.`]];
+  const row = (n, q, pill, label, why) => `<tr><td><b>${n}</b><div class="small muted">${q}</div></td><td><span class="pill ${pill}">${label}</span></td><td class="small">${why}</td></tr>`;
+  host.innerHTML = `<div><h2>What City Stack works out, and how far to trust it</h2><p class="lede" style="margin-top:6px">Each answer in this app comes from a model that is checked against figures published by someone else. This page gives the short version. Where open data cannot support a claim, the model runs on sample data that is labelled as sample. Nothing is faked.</p></div>
   <div class="grid g4">
     <div class="card stat"><div class="v num">${pct(c.afreq)}</div><div class="k">of residents have a bus every 5 minutes within 400 m</div></div>
     <div class="card stat"><div class="v num">${pct(c.arail)}</div><div class="k">live within 1 km of a rail or metro station</div></div>
     <div class="card stat"><div class="v num">${pct(s.acc.acc45_popw)}</div><div class="k">of the city is reachable in 45 minutes from the average home</div></div>
     <div class="card stat"><div class="v num">${nfi(s.csa.median_tt)} min</div><div class="k">median door-to-door trip between two electoral wards</div></div></div>
-  <div class="card"><h3>BEST buses in service through the day</h3><p class="small muted" style="margin:4px 0 8px;max-width:68ch">The open timetable as published needs only ${nfi(B.raw.peak_in_service)} buses because it runs them at ${B.raw.kmh} km/h. Rebuilt at the published ${s.calib.best_kmh} km/h and cut to the kilometres the fleet actually runs, it needs ${nfi(B.cal.peak_in_service)}, close to the ${nfi(s.calib.best_fleet)} buses BEST has.</p><div id="ch-best"></div></div>
-  <div class="grid g2"><div class="card"><h3>Access for slum and other residents</h3><p class="small muted" style="margin:4px 0 8px">Share of each group. Slum residents are placed on mapped slum footprints.</p><div id="ch-eq"></div></div>
+  <div class="grid g2"><div class="card"><h3>Access for slum and other residents</h3><p class="small muted" style="margin:4px 0 8px">Share of each group.</p><div id="ch-eq"></div></div>
   <div class="card"><h3>Average morning trip to each hub</h3><p class="small muted" style="margin:4px 0 8px">Minutes door to door, averaged over all residents, with open metro lines.</p><div class="bars">${HUBS.map(([k, n]) => `<div class="b"><span>${n}</span><span class="tr"><i style="width:${s.hub_popw[k] / 100 * 100}%"></i></span><span class="num" style="text-align:right">${nfi(s.hub_popw[k])} min</span></div>`).join('')}</div></div></div>
-  ${model('1. Population surface, 100 m', 'Constrained, not validated', 'warn', [['Question', 'Where do the 12.44 million residents live, at a finer grain than the ward?'], ['Inputs', 'Census 2011 ward totals with slum and non-slum split, 2,541 slum footprints, 227 electoral ward populations.'], ['Method', `Slum population is spread over mapped slum footprints in its ward. The rest is spread over the remaining cells of each electoral ward, then scaled to the ward total. ${nfi(s.cells)} cells.`], ['Result', `${pct(s.slum / s.pop)} of residents on ${pct(s.slum_km2_poly / s.area_wards)} of the land.`], ['Limits', 'Reproduces ward totals by construction. Non-slum residents are spread evenly, including over forest and mangrove, so access is understated in wards such as T, S and R/C. Needs a built-up mask from GHSL or WorldCover and a check against WorldPop.']])}
-  ${model('2. Bus supply reconciliation', 'Calibrated to fleet', 'good', [['Question', 'How much bus service really runs?'], ['Inputs', 'Open bus timetable, BEST fleet of 2,834 buses, 169 km per bus per day.'], ['Method', `The timetable holds ${nfi(B.raw.veh_km)} BEST vehicle-km a day. The fleet can run ${nfi(s.calib.best_fleet * s.calib.best_km_per_bus)}. Every route keeps ${pct(s.calib.k_best)} of its trips, spaced evenly through the day.`], ['Result', `${nfi(B.cal.trips)} BEST trips a day instead of ${nfi(B.raw.trips)}.`], ['Limits', 'A uniform cut. Real cuts fall unevenly across routes. BEST ticketing or tracking data would replace this step. TMT, VVMT and KDMT are used as published.']])}
-  ${model('3. Bus run-time calibration', 'Calibrated to published speed', 'good', [['Question', 'How long does a bus take between stops?'], ['Inputs', 'Road-snapped route lines, BEST average speed of 10 km/h for 2023-24.'], ['Method', 'Each BEST trip keeps its start time. Times at later stops are rebuilt from distance along the road at 10 km/h.'], ['Result', `Implied speed falls from ${B.raw.kmh} to ${B.cal.kmh} km/h.`], ['Limits', 'One speed for all routes and hours. The Live tab compares it with observed delays when online.']])}
-  ${model('4. Stop service and access', 'Computed, partly validated', 'warn', [['Question', 'Who can walk to useful public transport?'], ['Inputs', `Calibrated bus trips at 10,279 stops, 123 rail stations, ${s.metro.open_stations} open metro stations, population surface.`], ['Method', 'For every 100 m cell: distance to the nearest stop and station, and peak buses per hour at all stops within 400 m. Results are averaged over residents.'], ['Result', `${pct(c.a400)} of residents are within 400 m of a stop, ${pct(c.afreq)} have a bus every 5 minutes, ${pct(c.arail)} are within 1 km of rail or metro.`], ['Limits', 'Straight-line distance. Figures for slum residents are firmer than for others because their location is mapped.']])}
-  ${model('5. Door-to-door travel times', 'Not yet validated', 'pending', [['Question', 'How long does a morning trip take between any two parts of the city?'], ['Inputs', `${nfi(s.csa.connections)} bus, train and metro movements between 7:30 am and noon, ${nfi(s.csa.footpaths / 2)} walking links between nearby stops. ${s.metro.open_lines} open metro lines from OpenStreetMap station positions.`], ['Method', 'Earliest-arrival search over the timetable from each of 227 electoral wards, for five departures between 8 and 9 am. Walking at 4.5 km/h with a 1.3 detour factor, two minutes to change vehicle. The median of the five is kept.'], ['Result', `Median trip ${nfi(s.csa.median_tt)} minutes, against ${nfi(s.nometro.median_tt)} without the metro. From the average home, ${pct(s.acc.acc45_popw)} of residents are within 45 minutes and ${pct(s.acc.acc60_popw)} within 60.`], ['Limits', `No metro timetable is published, so every open line runs every ${s.metro.headway_min} minutes at ${s.metro.kmh} km/h. That puts Line 3 end to end at 59 minutes against a published 54. Monorail is left out. Trains are assumed to run to time and never to be too full to board. Needs observed journey times to validate.`]])}
-  ${model('6. Service gap score', 'Derived index', 'pending', [['Question', 'Where is the mismatch between people and connectivity largest?'], ['Inputs', 'Density and the 45-minute accessibility from model 5.'], ['Method', 'Percentile rank of density minus percentile rank of accessibility, from minus 100 to plus 100.'], ['Result', 'Among electoral wards, the highest scores cluster in Malad, Bhandup, Dahisar, Govandi and Kandivali.'], ['Limits', 'A screening index. It inherits every limit of models 1 and 5.']])}
-  ${model('7. Scenario engine', 'Calibrated and tested', 'good', [['Question', 'What changes if a line opens, the bus fleet grows, or buses speed up?'], ['Inputs', 'Nine full timetable runs covering three fleet sizes and three bus speeds. Station positions for six planned lines.'], ['Method', `Fleet and speed changes switch between full runs. A faster bus is assumed to run more trips with the same fleet. A new line is added on top with a sketch model: walk or ride to a station, wait half the gap between trains, ride, then continue. Its two parameters were fitted on Lines 1, 2A and 7.`], ['Result', `On the lines it was not fitted to, the sketch is off by ${s.sketch.test.mae.toFixed(1)} minutes on average, and ${pct(s.sketch.test.within10)} of trips are within 10 minutes of the full run.`], ['Limits', `It overstates the gain in city reach by about a quarter (${pct(s.sketch.acc45_sketch)} against ${pct(s.sketch.acc45_exact)} for the open metro). No crowding, fares or change in where people travel. The Gold Line route is indicative.`]])}
-  <div class="card"><h3>Models waiting for a source</h3><div class="tablewrap" style="margin-top:8px;border:0"><table><tr><th>Model</th><th>What it needs</th><th>Where that sits</th></tr>
-  <tr><td>Travel demand, origin to destination</td><td>Observed movement between zones</td><td>Mobile network data, rail and bus ticketing</td></tr>
-  <tr><td>Crash risk and black spots</td><td>Geolocated crash records</td><td>iRAD and eDAR, Mumbai Traffic Police</td></tr>
-  <tr><td>Road speeds and congestion</td><td>Probe speeds by segment and hour</td><td>TomTom, HERE or Google licence. A live sample runs on the Live tab with a key.</td></tr>
-  <tr><td>Flood exposure</td><td>Rain gauges, drain network, fine elevation</td><td>BMC Disaster Management, LiDAR survey</td></tr>
-  <tr><td>Land value and development pressure</td><td>Transactions and permissions</td><td>IGR registrations, MahaRERA, BMC building proposals</td></tr></table></div></div>`;
-  const xs = D.summary.profile.BEST.map((_, i) => 240 + i * 5);
-  lineChart($('#ch-best'), { title: 'BEST buses in service by time of day', series: [{ name: 'Calibrated timetable', color: cssv('--s1'), pts: xs.map((x, i) => [x, s.profile.BEST[i]]) }, { name: 'Open timetable as published', color: cssv('--s2'), pts: xs.map((x, i) => [x, s.profile_raw.BEST[i]]) }],
-    refs: [{ y: s.calib.best_fleet, label: `Fleet, ${nfi(s.calib.best_fleet)} buses` }], xticks: [240, 480, 720, 960, 1200], xfmt: hhmm, y0: 0, y1: 3400, yticks: [0, 1000, 2000, 3000] });
+  <div class="card"><h3>Public transport and access</h3><div class="tablewrap" style="border:0;margin-top:6px"><table><tr><th>What is worked out</th><th>Standing</th><th>How far to trust it</th></tr>${works.map(w => row(...w)).join('')}</table></div></div>
+  <div class="card" id="models-built" hidden></div>
+  <p class="small muted" style="max-width:70ch">The inputs, steps and limits of each model are part of the full record, which is shared with the agencies that work with the platform.</p>`;
   const eq = [['Bus stop within 400 m', c.s400, c.n400], ['Bus every 5 min within 400 m', c.sfreq, c.nfreq], ['Station within 1 km', c.srail, c.nrail]];
   $('#ch-eq').innerHTML = eq.map(([l, a, b]) => `<div style="margin-bottom:10px"><div class="small" style="font-weight:600;margin-bottom:3px">${l}</div>${[['Slum residents', a, 'var(--s2)'], ['Other residents', b, 'var(--s1)']].map(([n, v, col]) => `<div class="bars"><div class="b"><span>${n}</span><span class="tr"><i style="width:${v * 100}%;background:${col}"></i></span><span class="num" style="text-align:right">${pct(v)}</span></div></div>`).join('')}</div>`).join('');
+  builtModels().then(list => { const b = $('#models-built'); if (!b || !list.length) return; b.hidden = false;
+    b.innerHTML = `<h3>Roads, traffic and hazards</h3><div class="tablewrap" style="border:0;margin-top:6px"><table><tr><th>What is worked out</th><th>Standing</th><th>How far to trust it</th></tr>${list.map(([m, t]) => `<tr><td><b><a href="#${m[0]}">${m[2]}</a></b><div class="small muted">${m[3]}</div></td><td><span class="pill ${GRADE[t.grade][1]}">${GRADE[t.grade][0]}</span></td><td class="small">${esc(t.why)}</td></tr>`).join('')}</table></div>`; }).catch(e => console.error(e));
 }
 
-// ------------------------------------------------------------------ checks tab
 function renderChecks() {
-  const s = D.summary, B = s.agency.BEST, R = s.rail;
-  const dev = (a, b) => { const d = (a - b) / b * 100; return (d > 0 ? '+' : '') + d.toFixed(Math.abs(d) < 10 ? 1 : 0) + '%'; };
-  const V = { pass: ['Pass', 'good'], close: ['Close', 'warn'], fail: ['Fails', 'bad'], fixed: ['Corrected', 'info'], na: ['Not yet validated', 'pending'] };
-  const rows_ = [
-    ['Ward populations add up to the city', nfi(s.pop), nfi(12442373) + ' in Census 2011', '0.0%', 'pass', 'MCGM ward table'],
-    ['Electoral ward populations add up, from a separate file', nfi(12442373), nfi(12442373), '0.0%', 'pass', '227 wards, DataMeet'],
-    ['Area of the ward polygons', s.area_wards + ' km²', '458.28 km²', dev(s.area_wards, 458.28), 'pass', 'Development Plan 2034'],
-    ['Western Railway weekday services', nfi(R.wr_unique), '1,414', dev(R.wr_unique, 1414), 'close', 'WR timetable, Sep 2026. Feed is from Feb 2026.'],
-    ['Central Railway weekday services', nfi(R.cr_unique), '1,820', dev(R.cr_unique, 1820), 'pass', 'CR figure, Mar 2026'],
-    ['All suburban services', nfi(R.wr_unique + R.cr_unique), 'almost 3,200', dev(R.wr_unique + R.cr_unique, 3200), 'pass', 'Railway statement, Mar 2026'],
-    ['Stations on the Western, Central and Harbour lines', `${R.stations_by_line.Western}, ${R.stations_by_line.Central}, ${R.stations_by_line.Harbour}`, '37, 51, 35', 'match', 'pass', 'Published line lists'],
-    ['BEST route numbers', nfi(B.routes), 'more than 400', 'n/a', 'pass', 'BEST, 2026'],
-    ['BEST speed implied by the open timetable', B.raw.kmh + ' km/h', '10 km/h', dev(B.raw.kmh, 10), 'fail', 'BEST administration, 2023-24'],
-    ['BEST vehicle-km a day in the open timetable', nfi(B.raw.veh_km), nfi(s.calib.best_fleet * s.calib.best_km_per_bus), dev(B.raw.veh_km, s.calib.best_fleet * s.calib.best_km_per_bus), 'fail', '2,834 buses at 169 km each'],
-    ['BEST vehicle-km a day after calibration', nfi(B.cal.veh_km), nfi(s.calib.best_fleet * s.calib.best_km_per_bus), dev(B.cal.veh_km, s.calib.best_fleet * s.calib.best_km_per_bus), 'fixed', 'Calibration target'],
-    ['BEST buses needed at the peak after calibration', nfi(B.cal.peak_in_service), nfi(s.calib.best_fleet) + ' in the fleet', dev(B.cal.peak_in_service, s.calib.best_fleet), 'close', 'Independent of the target above'],
-    ['Metro line lengths from station positions, Lines 1, 2A, 3, 7', '11.6, 18.6, 32.6, 16.9 km', '11.4, 18.6, 33.5, 16.5 km', 'within 3%', 'pass', 'Published line lengths'],
-    ['Line 3 end-to-end run at the assumed speed', '59 min', '54 min', dev(59.3, 54), 'close', 'MMRC, Oct 2025'],
-    ['Scenario sketch on the lines it was fitted to', s.sketch.calib.mae.toFixed(1) + ' min average error', 'Full timetable run', (s.sketch.calib.bias > 0 ? '+' : '') + s.sketch.calib.bias.toFixed(1) + ' min bias', 'close', 'Lines 1, 2A and 7'],
-    ['Scenario sketch on held-out lines', s.sketch.test.mae.toFixed(1) + ' min average error', 'Full timetable run', (s.sketch.test.bias > 0 ? '+' : '') + s.sketch.test.bias.toFixed(1) + ' min bias', 'close', 'Line 3, 2B, 9 and Navi Mumbai Line 1'],
-    ['Population surface against an outside estimate', 'not run', 'WorldPop or GHSL', 'n/a', 'na', 'Source is public, not wired yet'],
-    ['Travel times against observed journeys', 'not run', 'Timed trips or a routing service', 'n/a', 'na', 'Needs a licence or a survey'],
-    ['Bus timetable against live running', 'Live tab', 'GTFS-Realtime delays', 'live', 'na', 'Runs when the page is online']
-  ];
-  const n = k => rows_.filter(r => r[4] === k).length;
-  $('#checks').innerHTML = `<div><h2>What was checked, and what failed</h2><p class="lede" style="margin-top:6px">Each row sets a number this app computes against a figure published by someone else. Two checks failed on the open bus timetable. Both failures are shown here with the correction applied, because a platform that hides them cannot be trusted with a decision.</p></div>
-  <div class="grid g4"><div class="card stat"><div class="v num">${n('pass')}</div><div class="k">pass</div></div><div class="card stat"><div class="v num">${n('close')}</div><div class="k">within 10%</div></div><div class="card stat"><div class="v num">${n('fail')}</div><div class="k">failed, then corrected</div></div><div class="card stat"><div class="v num">${n('na')}</div><div class="k">not yet validated</div></div></div>
-  <div class="tablewrap"><table class="wide"><tr><th>Check</th><th class="r">This app</th><th class="r">Reference</th><th class="r">Gap</th><th>Verdict</th><th>Reference source</th></tr>
-  ${rows_.map(r => `<tr><td>${r[0]}</td><td class="r">${r[1]}</td><td class="r">${r[2]}</td><td class="r">${r[3]}</td><td><span class="pill ${V[r[4]][1]}">${V[r[4]][0]}</span></td><td class="small muted">${r[5]}</td></tr>`).join('')}</table></div>
-  <div class="grid g2"><div class="card stripe bad"><h3>Why the bus timetable failed</h3><p class="small" style="margin-top:6px;max-width:66ch">The only open BEST timetable is built from a trip-planning app's scheduler. It lists ${nfi(B.raw.trips)} trips a day and has a bus cover the Gateway of India to CSMT in three minutes. Taken at face value it overstates service by a factor of ${(B.raw.veh_km / (s.calib.best_fleet * s.calib.best_km_per_bus)).toFixed(1)}. Any accessibility study built on it uncorrected would be wrong by about that much.</p></div>
-  <div class="card stripe pending"><h3>What would close the open items</h3><p class="small" style="margin-top:6px;max-width:66ch">BEST tracking and ticketing data would replace both bus calibrations. A built-up mask and WorldPop would test the population surface. Published metro timetables would replace the assumed frequency. Mobile network data would turn supply into demand. Each is listed in Sources with the route to it.</p></div></div>
-  <div class="card"><h3>References used</h3><ul class="small" style="margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
-  <li><a href="https://portal.mcgm.gov.in/irj/go/km/docs/documents/MCGM%20Department%20List/Public%20Health%20Department/Docs/Census%20FAQ%20%26%20Answer.pdf" target="_blank" rel="noopener">MCGM Public Health Department, Census 2011 ward tables</a></li>
-  <li><a href="https://www.freepressjournal.in/business/best-budget-2027-28-projects-131750-crore-deficit-plans-10000-bus-fleet-64779-crore-capex" target="_blank" rel="noopener">BEST fleet of 2,834 buses, Sep 2026 (PTI)</a></li>
-  <li><a href="https://www.deccanherald.com/india/maharashtra/best-bus-was-driving-at-46-kmph-when-it-ploughed-into-crowd-in-kurla-data-shows-3316404" target="_blank" rel="noopener">BEST bus runs 169 km a day on average (PTI, Dec 2024)</a></li>
-  <li><a href="https://oneindia.com/mumbai/mumbais-best-bus-services-update-speed-drops-wait-times-soar-can-separate-lanes-help-4047389.html" target="_blank" rel="noopener">BEST average speed of 10 km/h in 2023-24</a></li>
-  <li><a href="https://www.latestly.com/india/news/mumbai-local-train-update-western-railway-revises-suburban-timetable-effective-september-1-7584162.html" target="_blank" rel="noopener">Western Railway, 1,414 suburban services</a></li>
-  <li><a href="https://www.theweek.in/news/biz-tech/2026/03/14/mumbai-local-train-network-upgrade.amp.html" target="_blank" rel="noopener">Central Railway, 1,820 suburban services</a></li>
-  <li><a href="https://www.governancenow.com/news/regular-story/mumbais-suburban-rail-network-set-for-major-boost" target="_blank" rel="noopener">Almost 3,200 suburban services a day</a></li>
-  <li><a href="https://en.wikipedia.org/wiki/Mumbai_Suburban_Railway" target="_blank" rel="noopener">Station counts by line</a></li>
-  <li><a href="https://themetrorailguy.com/mumbai-metro-information-map-updates/" target="_blank" rel="noopener">Metro line lengths and status</a></li>
-  <li><a href="https://www.freepressjournal.in/mumbai/mumbai-metro-3-operations-to-commence-from-october-9-know-timings-of-first-last-train-scheduled-on-aqua-line" target="_blank" rel="noopener">Line 3 end-to-end time of 54 minutes</a></li>
-  <li><a href="https://dnaindia.com/india/report-development-plan-2034-crucial-for-mumbai-as-it-could-be-its-last-plan-document-2168690" target="_blank" rel="noopener">Greater Mumbai area of 458.28 km², Development Plan 2034</a></li></ul></div>`;
+  const host = $('#checks'); if (!host) return;
+  const V = { pass: ['Pass', 'good'], close: ['Close', 'warn'], fail: ['Fails', 'bad'], fixed: ['Corrected', 'info'], na: ['Not yet checked', 'pending'] };
+  const rows_ = [['Ward populations add up to the Census total', 'pass'], ['Electoral ward populations add up, from a separate file', 'pass'], ['Area of the ward map against the Development Plan', 'pass'],
+    ['Western Railway weekday services against the published count', 'close'], ['Central Railway weekday services against the published count', 'pass'], ['All suburban services against the railway\'s statement', 'pass'],
+    ['Stations on each suburban line', 'pass'], ['Number of bus routes', 'pass'], ['Bus speed in the open timetable against the published average', 'fail'], ['Bus service in the open timetable against what the fleet can run', 'fail'],
+    ['Bus service after correction against what the fleet can run', 'fixed'], ['Buses needed at the peak after correction against the fleet', 'close'], ['Metro line lengths against published lengths', 'pass'],
+    ['Metro end-to-end time against the published time', 'close'], ['Scenario estimates on the lines used to tune them', 'close'], ['Scenario estimates on lines held back', 'close'],
+    ['Population map against an outside estimate', 'na'], ['Travel times against timed journeys', 'na'], ['Bus timetable against live running', 'na']];
+  const n = k => rows_.filter(r => r[1] === k).length;
+  host.innerHTML = `<div><h2>What was checked, and what failed</h2><p class="lede" style="margin-top:6px">Each row sets a number this app works out against a figure published by someone else. Two checks failed on the open bus timetable. Both are shown here with the correction, because a platform that hides its failures cannot be trusted with a decision.</p></div>
+  <div class="grid g4"><div class="card stat"><div class="v num">${n('pass')}</div><div class="k">pass</div></div><div class="card stat"><div class="v num">${n('close')}</div><div class="k">within 10%</div></div><div class="card stat"><div class="v num">${n('fail')}</div><div class="k">failed, then corrected</div></div><div class="card stat"><div class="v num">${n('na')}</div><div class="k">not yet checked</div></div></div>
+  <div class="tablewrap"><table><tr><th>Check</th><th>Verdict</th></tr>${rows_.map(r => `<tr><td>${r[0]}</td><td><span class="pill ${V[r[1]][1]}">${V[r[1]][0]}</span></td></tr>`).join('')}</table></div>
+  <div class="card" id="checks-built" hidden></div>
+  <p class="small muted" style="max-width:70ch">The figures and references behind each row are part of the full record, which is shared with the agencies that work with the platform.</p>`;
+  builtModels().then(list => { const b = $('#checks-built'), have = list.filter(x => x[1].checks && x[1].checks.total); if (!b || !have.length) return; b.hidden = false;
+    b.innerHTML = `<h3>Checks on the road, traffic and hazard models</h3><div class="tablewrap" style="border:0;margin-top:6px"><table><tr><th>Model</th><th class="r">Checks passed</th><th>Standing</th></tr>${have.map(([m, t]) => `<tr><td><a href="#${m[0]}">${m[2]}</a></td><td class="r num">${t.checks.passed} of ${t.checks.total}</td><td><span class="pill ${GRADE[t.grade][1]}">${GRADE[t.grade][0]}</span></td></tr>`).join('')}</table></div>`; }).catch(e => console.error(e));
 }
 
 // ------------------------------------------------------------------ live tab
-const LV = { buses: null, hist: [] }; let busTimer = null;
+const LV = { buses: null, hist: [] }, LIVEX = { tiles: [], keys: [] }; let busTimer = null;
 function renderLive() {
   const host = $('#live'); if (!host || !D.summary) return;
   if (S.live === null) { host.innerHTML = '<p class="muted">Checking whether outside data services can be reached.</p>'; return; }
   if (S.live === false) {
-    host.innerHTML = `<div><h2>Live feeds</h2><p class="lede" style="margin-top:6px">Nine connectors call public data services straight from the browser. They are switched off here.</p></div>
-    <div class="notice"><b>This preview cannot reach outside servers.</b> Pages shown inside Claude run in a sandbox that blocks every outside call. The same files hosted on any ordinary web server, GitHub Pages included, turn the connectors on with no change to the code.</div>
+    host.innerHTML = `<div><h2>Live feeds</h2><p class="lede" style="margin-top:6px">These feeds call public data services straight from the browser. They are switched off here.</p></div>
+    <div class="notice"><b>This preview cannot reach outside servers.</b> A page shown in a sandboxed preview is blocked from making outside calls. The same files hosted on any ordinary web server, GitHub Pages included, turn the connectors on with no change to the code.</div>
     <div class="card"><h3>What each connector returned from a normal browser, 2 Dec 2026, 00:27 IST</h3><div class="tablewrap" style="margin-top:8px;border:0"><table><tr><th>Connector</th><th>Result</th></tr>
     <tr><td>Live bus positions</td><td>304 buses reporting, 189 matched to a timetabled trip</td></tr>
     <tr><td>Live bus delays</td><td>189 trips with predicted arrivals</td></tr>
@@ -462,8 +404,8 @@ function renderLive() {
     <tr><td>OpenStreetMap features</td><td>Answered on the main public server after 25 to 40 seconds</td></tr>
     <tr><td>Earthquake catalogue</td><td>Answered</td></tr>
     <tr><td>Street basemap tiles</td><td>Answered</td></tr>
-    <tr><td>OpenCity portal</td><td>Refused the call. Needs a server-side fetcher.</td></tr></table></div></div>
-    <div class="card"><h3>What this tab shows once hosted</h3><ul class="small" style="margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;max-width:70ch"><li>Buses on the road now against the number the calibrated timetable expects, with median delay.</li><li>Rain for the next 48 hours beside the tide, with any hours where heavy rain meets high water.</li><li>PM2.5 at every CPCB monitor, banded on the national index.</li><li>Road speed at seven job hubs, if you add a TomTom key.</li></ul></div>`;
+</table></div></div>
+    <div class="card"><h3>What this tab shows once hosted</h3><ul class="small" style="margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;max-width:70ch"><li>Buses on the road now against the number the calibrated timetable expects, with median delay.</li><li>Rain for the next 48 hours beside the tide, with any hours where heavy rain meets high water.</li><li>PM2.5 at every CPCB monitor, banded on the national index.</li></ul></div>`;
     return;
   }
   host.innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;align-items:end;flex-wrap:wrap"><div><h2>Live feeds</h2><p class="lede" style="margin-top:6px">Called from your browser just now. Bus data refreshes every 30 seconds while this tab is open.</p></div><button class="btn pri" id="lv-refresh">Refresh all</button></div>
@@ -472,21 +414,21 @@ function renderLive() {
     <div class="card tile" id="t-wx"><h3>Weather and rain</h3><div class="body muted">Loading</div></div>
     <div class="card tile" id="t-air"><h3>Air quality</h3><div class="body muted">Loading</div></div>
     <div class="card tile" id="t-sea"><h3>Tide and flood watch</h3><div class="body muted">Loading</div></div>
-    <div class="card tile" id="t-tt"><h3>Road speed at job hubs</h3><div class="body muted"></div></div>
     <div class="card tile" id="t-eq"><h3>Earthquakes within 600 km</h3><div class="body muted">Loading</div></div>
+    ${LIVEX.tiles.map(t => `<div class="card tile" id="${t.id}"><h3>${esc(t.title)}</h3><div class="body muted"></div></div>`).join('')}
   </div>
   <div class="card"><h3>Your keys</h3><p class="small muted" style="margin:4px 0 10px;max-width:68ch">Keys stay in this browser. The data.gov.in sample key returns ten rows a call, so the app pages through. A free key of your own is faster.</p>
-    <div class="grid g2"><label class="f" for="k-datagov">data.gov.in API key<input type="password" id="k-datagov" autocomplete="off" placeholder="Using the public sample key"></label><label class="f" for="k-tomtom">TomTom API key<input type="password" id="k-tomtom" autocomplete="off" placeholder="None set"></label></div>
+    <div class="grid g2"><label class="f" for="k-datagov">data.gov.in API key<input type="password" id="k-datagov" autocomplete="off" placeholder="Using the public sample key"></label>${LIVEX.keys.map(k => `<label class="f" for="k-${k.id}">${esc(k.label)}<input type="password" id="k-${k.id}" autocomplete="off" placeholder="None set"></label>`).join('')}</div>
     <div style="margin-top:10px"><button class="btn" id="k-save">Save keys and reload feeds</button></div></div>`;
-  $('#k-datagov').value = store.get('k_datagov'); $('#k-tomtom').value = store.get('k_tomtom');
-  $('#k-save').onclick = () => { store.set('k_datagov', $('#k-datagov').value.trim()); store.set('k_tomtom', $('#k-tomtom').value.trim()); LV.air = null; liveAll(); };
+  $('#k-datagov').value = store.get('k_datagov'); LIVEX.keys.forEach(k => { $('#k-' + k.id).value = store.get('k_' + k.id); });
+  $('#k-save').onclick = () => { store.set('k_datagov', $('#k-datagov').value.trim()); LIVEX.keys.forEach(k => store.set('k_' + k.id, $('#k-' + k.id).value.trim())); LV.air = null; liveAll(); };
   $('#lv-refresh').onclick = liveAll;
   if (S.tab === 'live') liveAll();
 }
 const tile = (id, html) => { const b = $(`#${id} .body`); if (b) { b.classList.remove('muted'); b.innerHTML = html; } };
 const tileErr = (id, e, what) => tile(id, `<span style="color:var(--bad)">${what} did not answer (${esc(e.message)}).</span> <span class="muted">Use Refresh all to try again.</span>`);
 const now = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-function liveAll() { liveBuses(); liveWeatherSea(); liveAir(); liveQuakes(); liveTraffic(); }
+function liveAll() { liveBuses(); liveWeatherSea(); liveAir(); liveQuakes(); LIVEX.tiles.forEach(t => t.run()); }
 
 async function fetchBuses() {
   const [vp, tu] = await Promise.all([getJSON(srcUrl('rt_vp')), getJSON(srcUrl('rt_tu')).catch(() => ({ entity: [] }))]);
@@ -569,40 +511,48 @@ async function liveQuakes() {
     tile('t-eq', f.length ? `<div class="big num">M ${f[0].properties.mag.toFixed(1)}</div><p class="small">most recent, ${esc(f[0].properties.place || '')}, ${new Date(f[0].properties.time).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.</p><div class="list" style="margin-top:8px">${f.slice(1, 6).map(q => `<div class="li"><span>${esc(q.properties.place || '')}</span><span class="num">M ${q.properties.mag.toFixed(1)}</span><span class="muted">${new Date(q.properties.time).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span></div>`).join('')}</div><div class="src-line">USGS catalogue, magnitude 3 and above, fetched ${now()}.</div>` : `<p>No event of magnitude 3 or above on record within 600 km.</p><div class="src-line">USGS catalogue, fetched ${now()}.</div>`);
   } catch (e) { tileErr('t-eq', e, 'The earthquake catalogue'); }
 }
-async function liveTraffic() {
-  const k = store.get('k_tomtom');
-  if (!k) { tile('t-tt', '<p class="small">Add a TomTom key below to read current and free-flow speed on the road at each of seven job hubs. The free tier is enough for this.</p>'); return; }
-  try { const hubs = (await load('tt')).hubs; const rows_ = await Promise.all(hubs.map(h => getJSON(API.tomtom(k, h.lat, h.lon)).then(j => [h.name, j.flowSegmentData.currentSpeed, j.flowSegmentData.freeFlowSpeed]).catch(() => [h.name, null, null])));
-    if (rows_.every(r => r[1] == null)) throw new Error('key rejected or quota used');
-    tile('t-tt', `<div class="tablewrap" style="border:0"><table><tr><th>Hub</th><th class="r">Now</th><th class="r">Free flow</th><th>State</th></tr>${rows_.map(([n, c, f]) => { if (c == null) return `<tr><td>${esc(n)}</td><td class="r" colspan="3">no reading</td></tr>`; const r = c / f, p = r > 0.75 ? ['Flowing', 'good'] : r > 0.5 ? ['Slow', 'warn'] : ['Congested', 'bad']; return `<tr><td>${esc(n)}</td><td class="r">${nfi(c)} km/h</td><td class="r">${nfi(f)} km/h</td><td><span class="pill ${p[1]}">${p[0]}</span></td></tr>`; }).join('')}</table></div><div class="src-line">TomTom Traffic Flow, nearest road segment to each hub, fetched ${now()}.</div>`);
-  } catch (e) { tileErr('t-tt', e, 'TomTom'); }
-}
-
 // ------------------------------------------------------------------ routing and boot
 const TASKS = ['plan', 'rank', 'site', 'gaps', 'metro'], TABS = ['home', 'decide', 'explore', 'city', 'evidence'], VIEW = { home: 'v-home', decide: 'v-dec', explore: 'v-map', city: 'v-city', evidence: 'v-evid' }, SUBS = { city: 'veh', evidence: 'checks' };
 const ALIAS = { live: ['city', 'live'], vehicles: ['city', 'veh'], data: ['evidence', 'sources'], sources: ['evidence', 'sources'], checks: ['evidence', 'checks'], models: ['evidence', 'models'], scenarios: ['decide', null] };
-function setSub(group, sub) { SUBS[group] = sub; $$(`.subtabs[data-group="${group}"] a`).forEach(x => x.classList.toggle('on', x.dataset.sub === sub)); $$(`.subpane[data-group="${group}"]`).forEach(p => p.classList.toggle('on', p.dataset.sub === sub)); }
+function setSub(group, sub) { if (!$(`.subpane[data-group="${group}"][data-sub="${sub}"]`)) sub = group === 'city' ? 'veh' : 'checks'; SUBS[group] = sub; $$(`.subtabs[data-group="${group}"] a`).forEach(x => x.classList.toggle('on', x.dataset.sub === sub)); $$(`.subpane[data-group="${group}"]`).forEach(p => p.classList.toggle('on', p.dataset.sub === sub)); }
 function route() {
   let h = location.hash.slice(1) || 'home', task = null, sub = null;
-  if (TASKS.includes(h)) { task = h; h = 'decide'; } else if (ALIAS[h]) { [h, sub] = ALIAS[h]; }
+  if (window.Decide && window.Decide.has(h)) { task = h; h = 'decide'; } else if (ALIAS[h]) { [h, sub] = ALIAS[h]; }
   if (!TABS.includes(h)) h = 'home';
   S.tab = h === 'city' && (sub || SUBS.city) === 'live' ? 'live' : h; document.body.dataset.view = h;
   TABS.forEach(k => { $('#' + VIEW[k]).classList.toggle('on', k === h); $$(`[data-tab="${k}"]`).forEach(x => { if (k === h) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }); });
   $('#main').scrollTop = 0;
   if (h === 'city' || h === 'evidence') setSub(h, sub || SUBS[h]);
+  if (h === 'evidence' && SHOWN[SUBS.evidence]) SHOWN[SUBS.evidence]();
   if (h === 'explore' && map) setTimeout(() => { map.invalidateSize(); if (!route.fit) { route.fit = 1; map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { padding: [10, 10], animate: false }); } }, 30);
   if (h === 'decide' && window.Decide) window.Decide.show(task);
   if (S.tab === 'live' && S.live) liveAll();
 }
+// What the engine's own pages may use when it adds them. A page replaces one of the three Evidence pages or adds a tab.
+const App = window.App = { $, $$, el, esc, nfi, nf1, pct, hhmm, store, cssv, D, S, HUBS, getJSON, API, SAMPLE_KEY, load, lineChart, barChart, tile, tileErr, now, live: LIVEX, GRADE,
+  page(sub, render, shown) { PAGES[sub] = render; if (shown) SHOWN[sub] = shown; if (D.summary) render(); },
+  addSub(group, sub, label) { const nav = $(`.subtabs[data-group="${group}"]`), last = $$(`.subpane[data-group="${group}"]`).pop(); let pane = $(`.subpane[data-group="${group}"][data-sub="${sub}"]`);
+    if (!pane) { nav.appendChild(el('a', { href: '#' + sub, 'data-sub': sub }, esc(label))); pane = el('div', { class: 'wrap subpane', 'data-group': group, 'data-sub': sub, id: sub }); last.after(pane); ALIAS[sub] = [group, sub]; }
+    return pane; },
+  refresh() { renderLive(); route(); if (window.Decide) window.Decide.rerun(); },
+  // ask the engine for its pages; when it wants a key, a tag in the header takes one
+  async enter() { if (!CS.engine || !CS.engine.internal) return false;
+    let ok = false; try { ok = await CS.loadInternal(); } catch (e) { console.error(e); }
+    const tag = $('#mode-int'); if (tag) { tag.hidden = false; tag.className = 'mode ' + (ok ? 'live' : 'snap'); tag.querySelector('span').textContent = ok ? 'Internal view' : 'Enter key for the internal view'; tag.style.cursor = ok ? 'default' : 'pointer';
+      tag.onclick = ok ? null : () => { const k = prompt('Key for the internal view'); if (k) { try { sessionStorage.setItem('cs-api-key', k.trim()); } catch (e) {} App.enter(); } }; }
+    if (ok) App.refresh(); return ok; } };
+
 async function boot() {
   $('#ind').innerHTML = IND.map(d => `<option value="${d.k}">${d.label}</option>`).join('');
   $('#hub').innerHTML = HUBS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
   window.addEventListener('hashchange', route); route();
   try { [D.summary, D.wards, D.ewards, D.scen, D.base, D.morth] = await Promise.all([load('summary'), load('wards'), load('ewards'), load('scen'), load('base').catch(() => null), load('morth').catch(() => null)]); Object.assign(CS.D, D); }
   catch (e) { $('#profile').innerHTML = `<p style="color:var(--bad)">The data files beside this page did not load (${esc(e.message)}). Keep the data folder next to index.html.</p>`; return; }
-  renderModels(); renderChecks(); renderSources(); renderLive();
+  PAGES.models(); PAGES.checks(); PAGES.sources(); renderLive();
+  CS.findEngine().then(() => App.enter()).catch(e => console.error(e));
   try { window.Decide.init({ D, load }); } catch (e) { $('#dc-out').innerHTML = `<p style="color:var(--bad)">The decision engine did not start (${esc(e.message)}).</p>`; console.error(e); }
   try { window.City.init(D.morth); } catch (e) { console.error(e); }
+  try { if (window.Ask) window.Ask.init(); } catch (e) { console.error(e); }
   route();
   if (initMap()) {
     drawZones(); toggleRail(); renderProfile(); setupSearch();
@@ -616,7 +566,7 @@ async function boot() {
     setTimeout(() => map.invalidateSize(), 60);
   }
   detectMode();
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (map) styleZones(); renderModels(); window.Decide.repaint(); });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (map) styleZones(); PAGES.models(); window.Decide.repaint(); });
 }
 boot();
 })();
