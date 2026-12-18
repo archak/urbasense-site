@@ -348,7 +348,7 @@ function renderModels() {
     ['Walking access to public transport', 'Who can walk to a useful bus stop or station?', 'warn', 'Partly checked', 'Distances are straight lines. Figures for slum residents are firmer, because their homes are mapped.'],
     ['Door-to-door travel times', 'How long does a morning trip take between any two parts of the city?', 'pending', 'Not yet checked', 'Built from timetables. Not yet compared with timed journeys.'],
     ['Service gaps', 'Where is the mismatch between people and connectivity largest?', 'pending', 'Screening index', 'A ranking that says where to look first. It carries the limits of the rows above.'],
-    ['What-if scenarios', 'What changes if a line opens, the fleet grows or buses speed up?', 'good', 'Tested on lines held back', `Tested on metro lines it was not tuned on: ${pct(s.sketch.test.within10)} of trips come within 10 minutes of a full run.`]];
+    ['What-if scenarios', 'What changes if a line opens, the fleet grows or buses speed up?', 'good', 'Tested on lines held back', `Tested on metro lines it was not tuned on: ${pct(D.access.rel.within10)} of trips come within 10 minutes of a full run.`]];
   const row = (n, q, pill, label, why) => `<tr><td><b>${n}</b><div class="small muted">${q}</div></td><td><span class="pill ${pill}">${label}</span></td><td class="small">${why}</td></tr>`;
   host.innerHTML = `<div><h2>What City Stack works out, and how far to trust it</h2><p class="lede" style="margin-top:6px">Each answer in this app comes from a model that is checked against figures published by someone else. This page gives the short version. Where open data cannot support a claim, the model runs on sample data that is labelled as sample. Nothing is faked.</p></div>
   <div class="grid g4">
@@ -546,7 +546,7 @@ async function boot() {
   $('#ind').innerHTML = IND.map(d => `<option value="${d.k}">${d.label}</option>`).join('');
   $('#hub').innerHTML = HUBS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
   window.addEventListener('hashchange', route); route();
-  try { [D.summary, D.wards, D.ewards, D.scen, D.base, D.morth] = await Promise.all([load('summary'), load('wards'), load('ewards'), load('scen'), load('base').catch(() => null), load('morth').catch(() => null)]); Object.assign(CS.D, D); }
+  try { [D.summary, D.wards, D.ewards, D.scen, D.base, D.morth, D.access] = await Promise.all([load('summary'), load('wards'), load('ewards'), load('scen'), load('base').catch(() => null), load('morth').catch(() => null), load('access')]); Object.assign(CS.D, D); }
   catch (e) { $('#profile').innerHTML = `<p style="color:var(--bad)">The data files beside this page did not load (${esc(e.message)}). Keep the data folder next to index.html.</p>`; return; }
   PAGES.models(); PAGES.checks(); PAGES.sources(); renderLive();
   CS.findEngine().then(() => App.enter()).catch(e => console.error(e));
