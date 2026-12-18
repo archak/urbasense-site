@@ -275,6 +275,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 /* ---- more decisions: grouped switcher, stage over the map, sample-data notices ---- */
 .dc-switch{flex-direction:column;gap:8px;overflow:visible;padding:10px 12px 8px}
 .dc-groups,.dc-tasks{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin}
+.dc-groups{flex-wrap:wrap}
 .dc-groups a{flex:none;padding:5px 10px;border-radius:8px;font-size:12.5px;font-weight:700;color:var(--muted);text-decoration:none;white-space:nowrap;border:1px solid transparent}
 .dc-groups a.on{color:var(--ink);background:var(--panel2);border-color:var(--line)}.dc-groups a:not(.on):hover{color:var(--ink)}
 .dc-switch .dc-tasks a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted);text-decoration:none;border:1px solid transparent;white-space:nowrap}
@@ -399,6 +400,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 <script src="decide-safety.js"></script>
 <script src="decide-signals.js"></script>
 <script src="decide-monsoon.js"></script>
+<script src="decide-demand.js"></script>
 <script src="ask.js"></script>
 <script src="city.js"></script>
 <script src="app.js"></script>

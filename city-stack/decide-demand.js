@@ -1,0 +1,57 @@
+/* Decision: what would a change of fares, fuel prices, parking charges, bus service or the metro do to the way people travel? Each case was worked through the engine's travel model beforehand. */
+Decide.register({
+  id: 'demand', group: 'growth', icon: 'demand', short: 'Fares, fuel, parking',
+  title: 'What would a fare, fuel or parking change do?',
+  blurb: 'How many trips would move between car, two-wheeler, bus, train and metro, and what that does to traffic on the roads.',
+  async run(k) {
+    const { esc, nfi, people, state: st } = k;
+    const D = await k.load('demand');
+    if (!k.alive()) return;
+    const S = D.scenarios, base = S.find(s => s.id === 'base') || S[0], others = S.filter(s => s !== base);
+    if (!S.some(s => s.id === st.sc)) st.sc = (S.find(s => s.id === 'fare_down_25') || others[0] || base).id;
+    const C = st.live || S.find(s => s.id === st.sc), v = C.vs_base || {};
+    const X = k.ext, more = X.detail ? X.detail(k, D, C) : {};
+    const sh = x => (100 * x).toFixed(1) + '%', sg = (x, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(d);
+    const n = x => (x < 0 ? '−' : '+') + people(Math.abs(Math.round(x)));
+    const moved = p => p == null || Math.abs(p) < 0.05 ? 'stay about the same' : (p < 0 ? 'fall ' : 'rise ') + Math.abs(p).toFixed(1) + '%';
+    const L0 = base.levers || {};
+    const kinds = [[`Bus service (today ${nfi(L0.bus_fleet || 0)} buses at ${L0.bus_kmh || 0} km/h)`, s => /^bus_\d/.test(s.id)], ['Fares and fuel', s => /^(fare|fuel)_/.test(s.id)],
+      ['Parking', s => /parking/.test(s.id)], ['Metro', s => /metro/.test(s.id)]];
+    const grouped = kinds.map(([g, f]) => [g, others.filter(f)]), rest = others.filter(s => !grouped.some(g => g[1].includes(s)));
+    if (rest.length) grouped.push(['Other changes', rest]);
+    k.inputs(`<p class="hint lead">${k.icon('demand', 16)} Pick a change. Each one was worked through the city's travel model beforehand: how many trips people make, where to, by which mode, and on which roads.</p>
+      <label class="f">The change<select id="dm-sc">${st.live ? `<option value="" selected>${esc(C.name || 'Your own run')}</option>` : ''}${grouped.filter(g => g[1].length).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(s => `<option value="${esc(s.id)}"${!st.live && s.id === st.sc ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>${X.inputs ? X.inputs(k, D) : ''}`);
+    const sel = k.$('#dm-sc');
+    if (sel) sel.onchange = () => { if (!sel.value) return; st.sc = sel.value; st.live = null; k.rerender(); };
+    if (X.wire) X.wire(k, D);
+
+    const dT = C.pt_trips_change || 0, ptB = base.trips_by_mode.pt || 1, sp0 = base.peak_hour.mean_speed_kmh, sp1 = C.peak_hour.mean_speed_kmh;
+    const f = `${esc(C.name)}: public transport would carry <b>${people(Math.abs(Math.round(dT)))} ${dT < 0 ? 'fewer' : 'more'} trips a day</b>, ${sg(100 * dT / ptB)}% on today, and its share of all trips would go from ${sh(base.mode_share.pt)} to <b>${sh(C.mode_share.pt)}</b>. ` +
+      `Car kilometres would ${moved(v.car_veh_km_pct)} and two-wheeler kilometres would ${moved(v.tw_veh_km_pct)}. The average road speed in the morning peak hour would go from ${sp0} to <b>${sp1} km/h</b>.`;
+    const kp = [['Trips by public transport, change a day', `<b class="num">${n(dT)}</b> <small>${sg(100 * dT / ptB)}%</small>`],
+      ['Public transport\'s share of trips', `<b class="num">${sh(C.mode_share.pt)}</b> <small>today ${sh(base.mode_share.pt)}</small>`],
+      ['Car and two-wheeler kilometres a day', `<b class="num">${sg(v.car_veh_km_pct || 0)}%</b> <small>car, ${sg(v.tw_veh_km_pct || 0)}% two-wheeler</small>`],
+      ['Average road speed, morning peak hour', `<b class="num">${sp1}</b> <small>km/h, today ${sp0}</small>`]];
+    const rows = D.modes.map(m => { const a = base.trips_by_mode[m.id] || 0, b = C.trips_by_mode[m.id] || 0; return { name: m.name, a, b, d: b - a, sa: base.mode_share[m.id] || 0, sb: C.mode_share[m.id] || 0 }; });
+    const modes = `<h4>Trips a day by mode</h4><div class="tblwrap"><table class="tbl"><thead><tr><th>Mode</th><th class="r">Today</th><th class="r">With the change</th><th class="r">Change</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="r">${people(r.a)}<small>${sh(r.sa)}</small></td><td class="r">${people(r.b)}<small>${sh(r.sb)}</small></td><td class="r"><b>${n(r.d)}</b></td></tr>`).join('')}</tbody></table></div>`;
+    const links = (C.top_links || []).filter(t => t.name);
+    const roads = links.length ? `<h4>Main roads where morning-peak traffic changes most</h4><div class="tblwrap"><table class="tbl"><thead><tr><th>Road</th><th class="r">Today</th><th class="r">Change</th></tr></thead><tbody>${links.map(t => `<tr><td>${esc(t.name)}<small>${t.km} km, one direction${t.firm ? '' : ', within the noise'}</small></td><td class="r">${nfi(t.base_vol)}</td><td class="r"><b>${t.change < 0 ? '−' : '+'}${nfi(Math.abs(t.change))}</b></td></tr>`).join('')}</tbody></table></div>
+      <p class="hint">Vehicles an hour in the morning peak, counted in car units: a two-wheeler counts as less than a car and a bus as more. A change smaller than about ${nfi(C.noise_pcu || 0)} an hour is within the model's noise.</p>` : '';
+    const co2 = C.co2_t_day != null && v.co2_t_day != null ? `<p class="hint">Carbon dioxide from cars, two-wheelers, auto-rickshaws and taxis: ${nfi(Math.round(C.co2_t_day))} tonnes a day, ${sg(v.co2_t_day, 0)} tonnes (${sg(v.co2_pct || 0)}%) on today.</p>` : '';
+    const lim = (D.limits || []).length ? `<details class="fold"><summary>What the model leaves out</summary><ul class="pts">${D.limits.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
+    const grade = k.gradeOf(D), why = D.reliability.why + (more.why || '');
+    const basisText = `Trips that residents make on a working day across the city's ${D.zones.id.length} electoral wards, on foot, by two-wheeler, car, auto-rickshaw or taxi, and by public transport, worked out for today and for each change. Population from the 2011 Census, public transport times from today's timetables, main roads from OpenStreetMap.`;
+    const note = { title: 'Travel demand: ' + C.name, finding: k.plain(f), rows: kp.map(x => [k.plain(x[0]), k.plain(x[1])]),
+      table: [['Mode', 'Today', 'With the change', 'Change'], ...rows.map(r => [r.name, people(r.a), people(r.b), n(r.d)])],
+      rel: k.REL[grade][0] + '. ' + why, basis: more.basis || basisText, limits: (D.limits || []).join(' ') };
+    k.out(k.finding(f) + k.tiles(kp) + modes + roads + co2 + k.basis(D.prov) + lim + (more.html || '') + k.checks(D.checks, 'Checks on this model') + k.rel(grade, why) + k.actions(), k.plain(f), note);
+    const fd = S.find(s => s.id === 'fare_down_25');
+    if (fd) k.example(`Bus and rail fares 25% lower: about <b>${people(Math.round(fd.pt_trips_change))}</b> more trips a day by public transport.`);
+    const at = new Map(D.zones.id.map((id, j) => [String(id), j]));
+    const dz = i => { const j = at.get(String(k.Z[i].id)); return j == null ? 0 : 100 * (C.zones.pt_share[j] - base.zones.pt_share[j]); };
+    k.paint({ title: 'Change in public transport\'s share of trips, points', breaks: [-2, -0.5, 0.5, 2, 5],
+      labels: ['Falls 2 or more', 'Falls 0.5 to 2', 'Within 0.5 either way', 'Rises 0.5 to 2', 'Rises 2 to 5', 'Rises 5 or more'],
+      cols: ['#93400a', '#f5a55b', '#e9edf2', '#bcd9f6', '#6aa8ee', '#1f5fb8'], val: dz,
+      tip: (i, z) => { const j = at.get(String(z.id)); return `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(k.wardName(z.ward))}<br>` + (j == null ? 'Not in the travel model' : `Public transport: ${sh(base.zones.pt_share[j])} of trips today, ${sh(C.zones.pt_share[j])} with the change`); } });
+  }
+});
