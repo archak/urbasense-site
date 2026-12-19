@@ -48,7 +48,7 @@
   Decide.register({
     id: 'sim', group: 'roads', icon: 'sim', short: 'Signals that respond', metro: false,
     title: 'What if the signals responded to traffic?',
-    blurb: 'One corridor played second by second: today\'s signal plans beside retimed plans and signals that respond to the traffic in front of them.',
+    blurb: 'One corridor played second by second: today\'s signal plans beside retimed plans, signals that respond to the traffic in front of them, and a learning controller.',
     async run(k) {
       const { esc, nfi, L, state: st } = k, X = k.ext;
       const [R, P] = await Promise.all([k.pub('sim'), k.pub('sim_play').catch(() => null)]); if (!k.alive()) return;

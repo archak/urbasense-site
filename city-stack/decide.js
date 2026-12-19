@@ -20,7 +20,7 @@ const BUILTIN = TASKS.map(t => ({ id: t[0], short: t[1], title: t[2], blurb: t[3
 const ALL = () => BUILTIN.concat(EXTRA), taskOf = id => ALL().find(t => t.id === id);
 // Questions this page will answer in a later release. Home shows each as a card that does not open; a card goes
 // once a screen with its id is registered.
-const SOON = [{ id: 'sim', group: 'roads', icon: 'sim', title: 'What if the signals responded to traffic?', blurb: 'One corridor played second by second: today\'s signal plans beside retimed plans and signals that respond to the traffic in front of them.' },
+const SOON = [{ id: 'sim', group: 'roads', icon: 'sim', title: 'What if the signals responded to traffic?', blurb: 'One corridor played second by second: today\'s signal plans beside retimed plans, signals that respond to the traffic in front of them, and a learning controller.' },
   { id: 'demand', group: 'growth', icon: 'demand', title: 'What would a fare, fuel or parking change do?', blurb: 'How many trips would move between car, two-wheeler, bus, train and metro, and what that does to traffic on the roads.' }];
 // The engine's own pages can add to a screen: Decide.extend(id, { ... }). A screen reads what was added from k.ext
 // and works the same without it.
