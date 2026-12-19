@@ -529,17 +529,45 @@ function route() {
   if (S.tab === 'live' && S.live) liveAll();
 }
 // What the engine's own pages may use when it adds them. A page replaces one of the three Evidence pages or adds a tab.
+// the sign-in box: a name and a password, checked by the engine. The page keeps only the session it gets back, for this tab.
+function signInBox() {
+  let d = $('#signin');
+  if (!d) {
+    d = el('dialog', { id: 'signin', class: 'signin', 'aria-labelledby': 'signin-h' }, `<form><h3 id="signin-h">Sign in for the internal view</h3>
+      <p class="small muted">Use the name and password you were given for this engine.</p>
+      <label class="f">Name<input name="user" autocomplete="username" maxlength="40" required></label>
+      <label class="f">Password<input name="pass" type="password" autocomplete="current-password" required></label>
+      <p class="si-err small" role="alert" hidden></p>
+      <div class="si-b"><button type="button" class="btn" data-x>Cancel</button><button class="btn pri">Sign in</button></div></form>`);
+    document.body.appendChild(d);
+    const f = $('form', d), err = $('.si-err', d), go = $('button.pri', d);
+    $('[data-x]', d).onclick = () => d.close();
+    f.onsubmit = async e => { e.preventDefault(); err.hidden = true; go.disabled = true; go.textContent = 'Signing in';
+      try { await CS.signIn(f.elements.user.value.trim(), f.elements.pass.value); f.reset(); d.close(); await App.enter(); }
+      catch (x) { err.textContent = String(x.message || 'the sign-in failed').replace(/^./, c => c.toUpperCase()).replace(/\.?$/, '.'); err.hidden = false; f.elements.pass.select(); }
+      finally { go.disabled = false; go.textContent = 'Sign in'; } };
+  }
+  if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+  $('input[name="user"]', d).focus();
+}
 const App = window.App = { $, $$, el, esc, nfi, nf1, pct, hhmm, store, cssv, D, S, HUBS, getJSON, API, SAMPLE_KEY, load, lineChart, barChart, tile, tileErr, now, live: LIVEX, GRADE,
   page(sub, render, shown) { PAGES[sub] = render; if (shown) SHOWN[sub] = shown; if (D.summary) render(); },
   addSub(group, sub, label) { const nav = $(`.subtabs[data-group="${group}"]`), last = $$(`.subpane[data-group="${group}"]`).pop(); let pane = $(`.subpane[data-group="${group}"][data-sub="${sub}"]`);
     if (!pane) { nav.appendChild(el('a', { href: '#' + sub, 'data-sub': sub }, esc(label))); pane = el('div', { class: 'wrap subpane', 'data-group': group, 'data-sub': sub, id: sub }); last.after(pane); ALIAS[sub] = [group, sub]; }
     return pane; },
   refresh() { renderLive(); route(); if (window.Decide) window.Decide.rerun(); },
-  // ask the engine for its pages; when it wants a key, a tag in the header takes one
+  // ask the engine for its pages; when it wants to know who is asking, the tag in the header opens a sign-in (or, on an
+  // engine with a shared key only, takes the key). Once in, the tag names the person and signs them out.
   async enter() { if (!CS.engine || !CS.engine.internal) return false;
     let ok = false; try { ok = await CS.loadInternal(); } catch (e) { console.error(e); }
-    const tag = $('#mode-int'); if (tag) { tag.hidden = false; tag.className = 'mode ' + (ok ? 'live' : 'snap'); tag.querySelector('span').textContent = ok ? 'Internal view' : 'Enter key for the internal view'; tag.style.cursor = ok ? 'default' : 'pointer';
-      tag.onclick = ok ? null : () => { const k = prompt('Key for the internal view'); if (k) { try { sessionStorage.setItem('cs-api-key', k.trim()); } catch (e) {} App.enter(); } }; }
+    const tag = $('#mode-int'); if (tag) { const who = ok ? CS.who : '', act = !ok || !!who;
+      tag.hidden = false; tag.className = 'mode ' + (ok ? 'live' : 'snap');
+      tag.querySelector('span').textContent = ok ? (who ? 'Internal view · ' + who : 'Internal view') : CS.engine.sign_in ? 'Sign in for the internal view' : 'Enter key for the internal view';
+      tag.title = who ? 'Signed in as ' + who + '. Select to sign out.' : ''; tag.style.cursor = act ? 'pointer' : 'default'; tag.tabIndex = act ? 0 : -1;
+      if (act) tag.setAttribute('role', 'button'); else tag.removeAttribute('role');
+      tag.onclick = !act ? null : who ? () => { if (confirm('Sign out of the internal view?')) CS.signOut().then(() => location.reload()); }
+        : CS.engine.sign_in ? signInBox : () => { const k = prompt('Key for the internal view'); if (k) { try { sessionStorage.setItem('cs-api-key', k.trim()); } catch (e) {} App.enter(); } };
+      tag.onkeydown = act ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tag.onclick(); } } : null; }
     if (ok) App.refresh(); return ok; } };
 
 async function boot() {
