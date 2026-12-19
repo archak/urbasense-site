@@ -4,7 +4,7 @@
 window.Decide = (() => {
 'use strict';
 const { $, $$, esc, nfi, pct, people, hav, icon } = CS;
-let H, D, S, ANS, Z, pop, tot, map, baseL, canvas, deco, marks, tip, lineLayer, openLayer, xlayer, xsvg, zones = [], hover = null, P = [], grid = null, fitted = false, cache = {}, RUN = 0, zonesShown = true, viewKey = 'city';
+let H, D, S, ANS, Z, pop, tot, map, baseL, canvas, deco, marks, tip, lineLayer, openLayer, xlayer, xsvg, zones = [], hover = null, P = [], grid = null, fitted = false, cache = {}, RUN = 0, zonesShown = true, viewKey = 'city', lastFit = null;
 const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null, x: {} };
 const SEQ = ['#cfe3fb', '#8dbdf2', '#3f8fe8', '#1c62bd', '#0d3a78'], NEED = ['#f3f1ec', '#fbd9b5', '#f5a55b', '#d9691a', '#93400a'], GRADE = { A: '#0d6b3a', B: '#4c9a52', C: '#c9a227', D: '#d9691a', E: '#b3261e' }, NONE = '#e4e7ea';
 const TASKS = [
@@ -245,7 +245,7 @@ function paint(o) {
 }
 
 function zonesOff() { zonesShown = false; tipText = null; zones.forEach(l => l.setStyle({ fillOpacity: 0, opacity: 0 })); if (map) map.closeTooltip(tip); }
-function cityView() { if (!map || viewKey === 'city') return; viewKey = 'city'; const ph = window.matchMedia('(max-width:820px)').matches; map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); }
+function cityView() { if (!map || viewKey === 'city') return; viewKey = 'city'; lastFit = null; const ph = window.matchMedia('(max-width:820px)').matches; map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); }
 function stage(html) { const g = $('#dc-stage'); if (!g) return null; g.hidden = html == null; if (html != null) g.innerHTML = html; return g; }
 function views(list, cur, cb) { const v = $('#dc-views'); if (!v) return; v.hidden = !list; if (!list) { v.innerHTML = ''; return; }
   v.innerHTML = list.map(x => `<button data-v="${x[0]}" aria-pressed="${x[0] === cur}">${x[1]}</button>`).join(''); $$('button', v).forEach(b => b.onclick = () => cb(b.dataset.v)); }
@@ -274,7 +274,7 @@ function kitFor(t, token) {
     out: (html, strip, note) => { if (alive()) out(html, strip, note); },
     paint: o => { if (!alive()) return; if (!o.keepView) cityView(); paint(o); }, zonesOff: () => { if (alive()) zonesOff(); }, cityView: () => { if (alive()) cityView(); },
     legend: html => { if (!alive()) return; const g = $('#dc-legend'); g.hidden = !html; g.innerHTML = html || ''; },
-    fit: (bounds, key, opt) => { if (!alive() || !map || viewKey === key) return; viewKey = key; map.fitBounds(bounds, Object.assign({ padding: [30, 30], animate: false }, opt || {})); },
+    fit: (bounds, key, opt) => { if (!alive() || !map || viewKey === key) return; viewKey = key; lastFit = [bounds, Object.assign({ padding: [30, 30], animate: false }, opt || {})]; map.fitBounds(lastFit[0], lastFit[1]); },
     stage: html => alive() ? stage(html) : null, views: (list, cur, cb) => { if (alive()) views(list, cur, cb); },
     onZone: fn => { if (alive()) HOOK.zone = fn; }, onMap: fn => { if (alive()) HOOK.map = fn; }, onLeave: fn => { if (alive()) HOOK.leave = fn; },
     example: text => { EG[t.id] = text; const e = $(`[data-eg="${t.id}"]`); if (e) { e.innerHTML = text; e.hidden = false; } } };
@@ -354,7 +354,7 @@ function init(helpers) {
 }
 function show(task) {
   if (task && (task !== ST.task || ST.fresh)) { ST.task = task; ST.fresh = false; if (S) render(); const p = $('#dc-panel'); if (p) p.scrollTop = 0; }
-  if (!map) return; setTimeout(() => { map.invalidateSize(); if (!fitted && $('#dmap').offsetWidth > 0) { fitted = true; const ph = window.matchMedia('(max-width:820px)').matches; if (ph && window.IntersectionObserver) new IntersectionObserver(es => document.body.classList.toggle('findhid', !es[0].isIntersecting), { root: $('#main'), rootMargin: `-${$('#dc-mapbox').offsetHeight}px 0px 0px 0px` }).observe($('#dc-q')); map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); } }, 60);
+  if (!map) return; setTimeout(() => { map.invalidateSize(); if (!fitted && $('#dmap').offsetWidth > 0) { fitted = true; const ph = window.matchMedia('(max-width:820px)').matches; if (ph && window.IntersectionObserver) new IntersectionObserver(es => document.body.classList.toggle('findhid', !es[0].isIntersecting), { root: $('#main'), rootMargin: `-${$('#dc-mapbox').offsetHeight}px 0px 0px 0px` }).observe($('#dc-q')); if (lastFit) map.fitBounds(lastFit[0], lastFit[1]); else map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); } }, 60);
 }
 return { init, show, register, extend, preset: settingsFor, asked, list: () => ALL().map(t => ({ id: t.id, title: t.title, short: t.short, group: t.group })), rerun: () => { cache = {}; if (map && S && ST.task) render(); }, has: id => !!taskOf(id), groupOf: id => (taskOf(id) || {}).group, repaint: () => { if (map && S) render(); }, tasks: () => ALL().map(t => t.id) };
 })();
