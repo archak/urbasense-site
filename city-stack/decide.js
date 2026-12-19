@@ -298,6 +298,13 @@ function openNote() {
     <footer>${esc(N.foot || 'Prepared with City Stack. Open data: India_GTFS, DataMeet, MCGM, OpenStreetMap.')}</footer>`;
   $('#note').hidden = false; document.body.classList.add('noting'); $('#note-copied').textContent = '';
 }
+// One printed page. Just before printing, the note takes its printed form (class np), is measured at the narrower of A4
+// and Letter, and is scaled to fit the shorter of the two; after printing it goes back to the screen form.
+const PRINT_W = 703, PRINT_H = 955;          // CSS px inside 12 mm margins: the width of A4, the height of Letter
+function fitNote() { const pg = $('#note-page'); if (!pg || $('#note').hidden) return; pg.classList.add('np'); pg.style.removeProperty('--fit');
+  const w = pg.style.width; pg.style.width = PRINT_W + 'px'; const h = pg.scrollHeight; pg.style.width = w; if (h > PRINT_H) pg.style.setProperty('--fit', (PRINT_H / h).toFixed(3)); }
+function unfitNote() { const pg = $('#note-page'); if (pg) { pg.classList.remove('np'); pg.style.removeProperty('--fit'); } }
+addEventListener('beforeprint', fitNote); addEventListener('afterprint', unfitNote);
 function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.finding}\n` + (N.sample ? `\nSample data. ${N.sample}\n` : ''); if (N.rows) t += '\n' + N.rows.map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; if (N.table) t += '\n' + [N.table[0]].concat(N.table[1]).map(r => r.join(' | ')).join('\n') + '\n'; if (N.list && N.list[1].length) t += `\n${N.list[0]}\n` + N.list[1].map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; return t + `\nHow far to trust it. ${N.rel}\n\nSource: City Stack, Greater Mumbai.`; }
 
 // ---------------------------------------------------------------- tour
@@ -347,7 +354,7 @@ function init(helpers) {
   P = Z.map(z => [z.pt[0], z.pt[1]]).concat(S.hubs.map(h => [h.lat, h.lon])); if (!S.basis) CS.pub('scen').then(p => { S.basis = p.basis; }).catch(() => {}); ST.planOpen = !window.matchMedia('(max-width:820px)').matches;
   $('#note-x').onclick = () => { $('#note').hidden = true; document.body.classList.remove('noting'); };
   $('#note-copy').onclick = () => { const done = m => { $('#note-copied').textContent = m; }; try { navigator.clipboard.writeText(noteText()).then(() => done('Copied'), () => done('Copy is blocked here. Select the text instead.')); } catch (e) { done('Copy is blocked here. Select the text instead.'); } };
-  const pr = $('#note-print'); if (/claude|anthropic/i.test(location.hostname)) pr.hidden = true; pr.onclick = () => { try { window.print(); } catch (e) {} };
+  const pr = $('#note-print'); if (/claude|anthropic/i.test(location.hostname)) pr.hidden = true; pr.onclick = () => { try { fitNote(); window.print(); } catch (e) {} };
   $$('[data-tour]').forEach(b => b.onclick = e => { e.preventDefault(); if (!BUILTIN.some(t => t.id === location.hash.slice(1))) location.hash = '#plan'; setTimeout(() => tour(0), 350); });
   try { home(); } catch (e) { console.error(e); }
   const ok = initMap(); render(); return ok;

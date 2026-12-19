@@ -314,7 +314,17 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .asked .und{color:var(--muted);margin-top:2px}.asked button{position:absolute;right:6px;top:6px;border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:6px;display:flex}.asked button:hover{background:var(--line)}
 @media(max-width:560px){.ask-row{flex-direction:column}.ask-row .btn{justify-content:center}}
 .xshare{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:6px}.xshare i{display:block;height:100%}
-@media print{body.noting>*:not(.note){display:none!important}body.noting{display:block;height:auto}.note{position:static;background:#fff;padding:0;overflow:visible}.note-bar{display:none}.note-page{box-shadow:none;max-width:none;padding:0}}
+@media print{body.noting>*:not(.note){display:none!important}body.noting{display:block;height:auto}.note{position:static;background:#fff;padding:0;overflow:visible}.note-bar{display:none}.note-page{box-shadow:none;max-width:none;padding:0}
+  @page{margin:12mm}
+  .note-page{zoom:var(--fit,1)}
+}
+/* The note as printed: set on the page by decide.js just before printing, measured, and scaled to fit one page of A4 or
+   Letter. The printed page is narrower than 820 px, so the phone layout's single column is undone here. */
+.note-page.np{font-size:11.5px;line-height:1.4;padding:0;max-width:none;box-shadow:none}.note-page.np header{padding-bottom:6px;margin-bottom:8px}.note-page.np h1{font-size:19px;margin:2px 0 8px}
+.note-page.np .nf{font-size:13px;padding:7px 11px}.note-page.np .nsample{font-size:11.5px;padding:6px 10px}.note-page.np h3{margin:9px 0 3px;font-size:10.5px}
+.note-page.np .ntbl{font-size:10.5px;margin-top:3px}.note-page.np .ntbl td,.note-page.np .ntbl th{padding:2px 5px}.note-page.np .ntbl th{font-size:10px}
+.note-page.np .ncols{grid-template-columns:1.05fr .95fr;gap:14px;margin-top:9px}.note-page.np .ncols figure{break-inside:avoid}.note-page.np .ncols img{max-height:90mm;object-fit:contain;object-position:left top}.note-page.np footer{margin-top:10px}
+
 </style>
 </head>
 <body data-view="home">

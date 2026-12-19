@@ -42,7 +42,7 @@ Decide.register({
     const grade = k.gradeOf(D), why = D.reliability.why + (more.why || '');
     const basisText = `Trips that residents make on a working day across the city's ${D.zones.id.length} electoral wards, on foot, by two-wheeler, car, auto-rickshaw or taxi, and by public transport, worked out for today and for each change. Population from the 2011 Census, public transport times from today's timetables, main roads from OpenStreetMap.`;
     const note = { title: 'Travel demand: ' + C.name, finding: k.plain(f), rows: kp.map(x => [k.plain(x[0]), k.plain(x[1])]),
-      table: [['Mode', 'Today', 'With the change', 'Change'], ...rows.map(r => [r.name, people(r.a), people(r.b), n(r.d)])],
+      table: [['Mode', 'Today', 'With the change', 'Change'], rows.map(r => [r.name, people(r.a), people(r.b), n(r.d)])],
       rel: k.REL[grade][0] + '. ' + why, basis: more.basis || basisText, limits: (D.limits || []).join(' ') };
     k.out(k.finding(f) + k.tiles(kp) + modes + roads + co2 + k.basis(D.prov) + lim + (more.html || '') + k.checks(D.checks, 'Checks on this model') + k.rel(grade, why) + k.actions(), k.plain(f), note);
     const fd = S.find(s => s.id === 'fare_down_25');

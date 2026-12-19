@@ -16,7 +16,7 @@ function rain(q) {
   if (/\b(no rain|without rain|tide alone|only (the )?tide|dry day)\b/.test(q)) return 0;
   const m = q.match(/(\d{2,3})\s*(mm|millimet(re|er)s?)\b/); if (m) return +m[1];
   const c = q.match(/(\d{1,2})\s*(cm|centimet(re|er)s?)\b/); if (c) return +c[1] * 10;
-  return /\bextreme(ly)? heavy\b|\bcloud ?burst\b|ढगफुटी/.test(q) ? 300 : /\bvery heavy\b/.test(q) ? 200 : /\brather heavy\b/.test(q) ? 50 : /\bheavy\b|मुसळधार|भारी/.test(q) ? 100 : undefined;
+  return /\bextreme(ly)? heavy\b|\bcloud ?burst\b|ढगफुटी/.test(q) ? 300 : /\bvery heavy\b/.test(q) ? 200 : /\brather heavy\b/.test(q) ? 50 : undefined;      // plain "heavy" names no amount: the screen opens on its own storm
 }
 const tide = q => /\blow (tide|water)\b|ओहोटी/.test(q) ? 'low' : /\bhigh (tide|water)\b|भरती/.test(q) ? 'high' : undefined;
 
@@ -26,9 +26,9 @@ const RULES = [
   { to: 'monsoon', words: [[/\b(flood(s|ed|ing)?|water[- ]?logg?(ed|ing)?|inundat\w*|standing water|submerge\w*|under ?water)\b/, 3], [/\b(rain(s|fall|ed|ing|y)?|monsoon|cloud ?burst|storm|downpour|deluge)\b/, 3],
       [/\b(tide|high water|drain(s|age)?|nullahs?|nalas?)\b/, 2], [/\b(pa+ni|ba+ri?sh|paus)\b/, 3], [/\d\s*(mm|cm)\b/, 2], [/पाऊस|बारिश|पूर|बाढ़|पाणी साच|पानी भर|जलभराव|भरती/, 3]],
     set(q) { const r = rain(q), t = tide(q), o = {}, say = []; if (r != null) { o.rain = r; say.push(r ? `the storm nearest to ${r} mm of rain in a day` : 'the tide alone, with no rain'); o.tide = t || 'high'; } else if (t) o.tide = t; if (t && r !== 0) say.push(`${t} tide`); return [o, say.join(', at ')]; } },
-  { to: 'signals', words: [[/\b(signals?|traffic lights?|signal timings?|retim\w+|re-tim\w+|green (time|wave)|cycle time|synchroni[sz]\w+)\b/, 3], [/\b(junctions?|corridor|lbs( marg| road)?|queues?)\b/, 1], [/सिग्नल/, 3]],
+  { to: 'signals', not: /\bhow many (signals|traffic lights|junctions)\b/, words: [[/\b(signals?|traffic lights?|signal timings?|retim\w+|re-tim\w+|green (time|wave)|cycle time|synchroni[sz]\w+)\b/, 3], [/\b(junctions?|corridor|lbs( marg| road)?|queues?)\b/, 1], [/सिग्नल/, 3]],
     set(q) { const p = period(q); return p && p[0] !== 'night' ? [{ per: p[0] }, p[1]] : [{}, '']; } },
-  { to: 'sim', words: [[/\b(simulat\w+|adaptive|responsive signals?|smart signals?)\b/, 4], [/\b(signals?|traffic lights?)\b/, 1]], set: () => [{}, ''] },
+  { to: 'sim', not: /\bhow many\b/, words: [[/\b(simulat\w+|adaptive|responsive signals?|smart signals?)\b/, 4], [/\b(signals?|traffic lights?)\b/, 1]], set: () => [{}, ''] },
   { to: 'plan', words: [[/\b(add|adding|more|extra|additional|increase)\b.{0,24}\bbus(es)?\b/, 4], [/\b(bus )?fleet\b/, 3], [/\bwhat if\b/, 2], [/\b(test|try|compare) (a |the |my )?plans?\b/, 4], [/\bopen(ing|s)? (a |the |another )?(new |planned )?(metro )?lines?\b/, 3],
       [/\b(speed(ing)? up|faster) (the )?bus(es)?\b/, 4], [/\b(bus lanes?|bus priority)\b/, 2], [/\b(under construction|committed lines?)\b/, 2]],
     set(q) { const h = hub(q); return h ? [{ hub: h[0] }, `trips to ${h[2]}`] : [{}, '']; } },
@@ -42,9 +42,10 @@ const RULES = [
   { to: 'roads', words: [[/\b(cars?|driv(e|ing)|by road|taxi|cab)\b/, 2], [/\b(congest\w*|traffic jams?|jam(s|med)?|traffic)\b/, 2], [/\b(car|road|driving) (or|vs\.?|versus|against) (public transport|transit|train|metro|bus|rail)\b/, 4],
       [/\b(by|or) (train|rail|public transport|transit)\b/, 1], [/\b(faster|quicker|travel times?|how long)\b/, 1]],
     set(q) { const h = hub(q), p = period(q), o = {}, say = []; if (h) { o.hub = h[0]; say.push(`trips to ${h[2]}`); } if (p) { o.per = p[0]; say.push(p[1]); } return [o, say.join(' in ')]; } },
-  { to: 'safety', words: [[/\b(road )?safety\b/, 3], [/\b(accidents?|crash(es)?|collisions?)\b/, 3], [/\b(black ?spots?|dangerous|unsafe|fatal\w*|deaths?|killed|injur\w+)\b/, 3], [/\b(pedestrians?|speeding)\b/, 1], [/अपघात|दुर्घटना/, 3]], set: () => [{}, ''] },
+  { to: 'safety', words: [[/\b(road )?safety\b/, 3], [/\b(accidents?|crash(es)?|collisions?)\b/, 3], [/\b(black ?spots?|dangerous|unsafe|fatal\w*|deaths?|killed|injur\w+)\b/, 3], [/\b(pedestrians?|speeding|junctions?)\b/, 1], [/अपघात|दुर्घटना/, 3]], set: () => [{}, ''] },
   { to: 'demand', words: [[/\b(fares?|ticket prices?|fuel (price|cost)s?|petrol|diesel|parking (charge|fee|price|rate)s?|congestion (charge|pricing)|mode shares?|modal (share|split|shift)|travel demand|ridership|emissions?|co2|carbon)\b/, 3],
-      [/\b(how many (people|trips|cars)|shift (to|from)|switch (to|from))\b/, 2]], set: () => [{}, ''] },
+      [/\b(how many (people|trips|cars)|shift (to|from)|switch (to|from))\b/, 2], [/\bparking\b/, 3], [/\b(fuel|cng|fares?)\b/, 2],
+      [/\b(charg(e|es|ed|ing)|pric(e|es|ed|ing)|fees?|tax(es|ed)?|levy|toll(s|ed)?|cost(s|lier)?)\b/, 1]], set: () => [{}, ''] },
   { to: 'live', page: 'Live feeds', words: [[/\b(air quality|aqi|pm ?2\.?5|pm ?10|pollution|smog|weather|temperature|humidity|earthquakes?|live (bus(es)?|feeds?)|sea level|waves?)\b/, 3], [/\b(right now|at the moment|today)\b/, 1]], set: () => [{}, ''] },
   { to: 'vehicles', page: 'Vehicles and road safety', words: [[/\b(vehicle registrations?|registered vehicles|how many (cars|vehicles|two[- ]wheelers)|vehicle (growth|numbers?)|two[- ]wheelers?|highway gateways?)\b/, 3]], set: () => [{}, ''] },
   { to: 'explore', page: 'Explore the city', words: [[/\b(population|density|slums?|census|residents)\b/, 2], [/\b(wards?|map)\b/, 1], [/\b(how many people live|show (me )?the (city|map|wards?))\b/, 3]], set: () => [{}, ''] },
@@ -52,26 +53,34 @@ const RULES = [
   { to: 'checks', page: 'Checks', words: [[/\b(how (do you|is (it|this)|are (they|these)) (know|worked out|calculated|checked)|accura\w+|reliab\w+|valid\w+|can (i|we) trust|how far to trust)\b/, 3], [/\b(method\w*|checks?|evidence)\b/, 2]], set: () => [{}, ''] }];
 
 const here = r => r.page ? true : window.Decide.has(r.to);
+const MIN = 2;          // below this a match is a guess: the box says so and offers the nearest instead of opening a screen
 /* Every place the question could land, best first: [{ to, score, set, say, title }]. */
 function match(text) {
   const q = ' ' + String(text || '').toLowerCase().replace(/[’']/g, '').replace(/[?!,;:()"“”।]+/g, ' ').replace(/\.(?!\d)/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
   if (q.trim().length < 2) return [];
   const titles = Object.fromEntries(window.Decide.list().map(t => [t.id, t.title]));
-  return RULES.filter(here).map((r, i) => { const score = r.words.reduce((s, w) => s + (w[0].test(q) ? w[1] : 0), 0), [set, say] = r.set(q); return { to: r.to, score, set, say, i, title: r.page ? r.page : titles[r.to] }; })
+  return RULES.filter(here).map((r, i) => { const score = r.not && r.not.test(q) ? 0 : r.words.reduce((s, w) => s + (w[0].test(q) ? w[1] : 0), 0), [set, say] = r.set(q); return { to: r.to, score, set, say, i, title: r.page ? r.page : titles[r.to] }; })
     .filter(m => m.score > 0).sort((a, b) => b.score - a.score || a.i - b.i);
 }
+/* Where a question goes: { to, set, say, others } when the words fit a screen well enough, else { near } with the
+   weaker matches, best first. */
+function pick(text) {
+  const M = match(text), top = M[0];
+  if (!top || top.score < MIN) return { near: M.slice(0, 3) };
+  const others = M.slice(1, 3).filter(m => m.score >= MIN || m.score >= top.score - 1).map(m => ({ id: m.to, title: m.title }));
+  return { to: top.to, set: top.set, say: top.say, others };
+}
 function go(text) {
-  const out = $('#ask-out'), M = match(text), top = M[0];
-  if (!top || (top.score < 2 && M.length > 1)) {
+  const out = $('#ask-out'), P = pick(text);
+  if (!P.to) {
     out.hidden = false;
-    out.innerHTML = M.length ? `<p>These words fit more than one question. Pick the nearest:</p><div class="ask-pick">${M.slice(0, 4).map(m => `<a href="#${m.to}">${esc(m.title)}</a>`).join('')}</div>`
-      : '<p>No question on this page matches those words yet. Name the subject, such as rain, buses, signals, a metro line, road safety, or a place, or pick a question below.</p>';
+    out.innerHTML = '<p>No question on this page answers that yet. Name the subject, such as rain, buses, signals, a metro line, road safety, fares or parking, or pick a question below.</p>' +
+      (P.near.length ? `<div class="ask-pick"><span>Nearest:</span>${P.near.map(m => `<a href="#${m.to}">${esc(m.title)}</a>`).join('')}</div>` : '');
     return false;
   }
   out.hidden = true; out.innerHTML = '';
-  const others = M.slice(1, 3).filter(m => m.score >= 2 || m.score >= top.score - 1).map(m => ({ id: m.to, title: m.title }));
-  if (window.Decide.has(top.to)) { window.Decide.preset(top.to, top.set); window.Decide.asked({ id: top.to, q: String(text).trim().slice(0, 160), say: top.say, others }); }
-  location.hash = '#' + top.to;
+  if (window.Decide.has(P.to)) { window.Decide.preset(P.to, P.set); window.Decide.asked({ id: P.to, q: String(text).trim().slice(0, 160), say: P.say, others: P.others }); }
+  location.hash = '#' + P.to;
   return true;
 }
 const EXAMPLES = [['monsoon', 'Where will water stand after 200 mm of rain?'], ['buses', 'Which bus routes are slowest?'], ['roads', 'Is it faster by car or by train to Powai in the evening?'], ['rank', 'Which metro line should open first?'],
@@ -83,5 +92,5 @@ function init() {
   $('#ask-eg').innerHTML = eg.length ? '<span>Try:</span>' + eg.map(x => `<button type="button">${esc(x[1])}</button>`).join('') : '';
   $$('#ask-eg button').forEach(b => b.onclick = () => { inp.value = b.textContent; go(inp.value); });
 }
-return { init, match, go };
+return { init, match, pick, go };
 })();
