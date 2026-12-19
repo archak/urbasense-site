@@ -78,7 +78,7 @@ let zoneLayers = [], hoverZone = null;
 function initMap() {
   if (!window.L) { $('#map').innerHTML = '<p style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return false; }
   map = L.map('map', { preferCanvas: true, minZoom: 10, maxZoom: 17, zoomSnap: 0.5, attributionControl: true });
-  map.attributionControl.setPrefix('').addAttribution('Urbasense · OpenStreetMap, DataMeet, India_GTFS, MCGM');
+  map.attributionControl.setPrefix('').addAttribution('OpenStreetMap, DataMeet, India_GTFS, MCGM');
   for (const [n, z] of [['under', 350], ['deco', 410], ['marks', 420]]) { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = 'none'; }
   mainCanvas = L.canvas({ padding: 0.3 }); decoCanvas = L.canvas({ pane: 'deco', padding: 0.3 }); markCanvas = L.canvas({ pane: 'marks', padding: 0.3 });
   tip = L.tooltip({ direction: 'top', offset: [0, -8], opacity: 1 });
