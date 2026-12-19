@@ -329,7 +329,8 @@ const GRADE = { high: ['High', 'good'], good: ['Good', 'good'], ind: ['Indicativ
 const BUILT = [['signals', 'signals', 'Signal timing on a corridor', 'How should the signals along a main road be timed?'], ['sim', 'sim', 'Traffic simulation', 'How does the road behave, vehicle by vehicle, under each way of running the signals?'],
   ['demand', 'demand', 'Travel demand', 'How many trips are made, between where, and by which mode, if fares, fuel or a metro line change?'], ['monsoon', 'flood', 'Monsoon flooding', 'Where does water collect in heavy rain, and who lives there?'],
   ['buses', 'busspeed', 'Measured bus speeds', 'How fast are the buses really running?'], ['roads', 'roads', 'Car against public transport', 'Which is faster to each job centre, and for whom?'], ['safety', 'safety', 'Road-safety screening', 'Where should road-safety work start?']];
-const trustOf = d => { const r = d && (d.reliability || (d.screen && d.screen.reliability)), pv = d && (d.prov || (d.screen && d.screen.prov) || []), ck = d && (d.checks || (d.screen && d.screen.checks));
+// a model whose times of day carry their own sources is graded as its screen first shows it: by its first time of day
+const trustOf = d => { const r = d && (d.reliability || (d.screen && d.screen.reliability)), per = d && d.periods && d.periods.length && d.periods.every(p => p && p.prov) ? d.periods[0].prov : null, pv = d && (per || d.prov || (d.screen && d.screen.prov) || []), ck = d && (d.checks || (d.screen && d.screen.checks));
   return r ? { grade: [].concat(pv).some(x => x && x.mode === 'sample') ? 'demo' : r.grade, why: r.why, checks: Array.isArray(ck) ? { passed: ck.filter(c => c.ok).length, total: ck.length } : ck } : null; };
 async function builtModels() { const have = BUILT.filter(m => window.Decide && window.Decide.has(m[0])); return (await Promise.all(have.map(m => load(m[1]).then(d => [m, trustOf(d)]).catch(() => null)))).filter(x => x && x[1]); }
 
@@ -444,9 +445,9 @@ async function liveBuses() {
     const b = await fetchBuses(), s = D.summary; drawLiveBuses();
     const d = new Date(), mins = d.getHours() * 60 + d.getMinutes(), pi = Math.floor((mins - 240) / 5), exp = pi >= 0 && pi < s.profile.BEST.length ? s.profile.BEST[pi] : null;
     const med = b.delays.length ? b.delays[Math.floor(b.delays.length / 2)] : null, late = b.delays.length ? b.delays.filter(x => x > 300).length / b.delays.length : null;
-    const age = Math.round(Date.now() / 1000 - b.ts);
+    const age = Math.max(0, Math.round(Date.now() / 1000 - b.ts));     // the feed's clock can run a little ahead of this one
     tile('t-bus', `<div class="big num">${nfi(b.ent.length)}</div><p class="small">buses reporting a position. ${nfi(b.matched)} are matched to a timetabled trip.</p>
-      <dl class="kv" style="margin-top:8px"><dt>Calibrated timetable expects in service now</dt><dd>${exp == null ? 'outside 04:00 to 24:00' : nfi(exp) + ' BEST'}</dd><dt>Median delay against timetable</dt><dd>${med == null ? 'n/a' : (med >= 0 ? '+' : '') + (med / 60).toFixed(1) + ' min'}</dd><dt>More than 5 minutes late</dt><dd>${late == null ? 'n/a' : pct(late)}</dd><dt>Newest position</dt><dd>${age < 120 ? age + ' s ago' : Math.round(age / 60) + ' min ago'}</dd></dl>
+      <dl class="kv" style="margin-top:8px"><dt>Calibrated timetable expects in service now</dt><dd>${exp == null ? 'outside 04:00 to 24:00' : nfi(exp) + ' BEST'}</dd><dt>Median delay against timetable</dt><dd>${med == null ? 'n/a' : (med >= 0 ? '+' : '') + (med / 60).toFixed(1) + ' min'}</dd><dt>More than 5 minutes late</dt><dd>${late == null ? 'n/a' : pct(late)}</dd><dt>Newest position</dt><dd>${age < 5 ? 'just now' : age < 120 ? age + ' s ago' : Math.round(age / 60) + ' min ago'}</dd></dl>
       ${exp ? `<p class="small muted" style="margin-top:8px">${b.ent.length < exp * 0.6 ? 'Fewer buses report than the calibrated timetable expects. Either trackers are missing or service is thinner than the fleet figures imply.' : 'Reporting buses are in line with the calibrated timetable.'}</p>` : ''}
       <div class="src-line">reclaim.city GTFS-Realtime, fetched ${now()}. Tick Live buses on the Explore tab to see them.</div>`);
   } catch (e) { tileErr('t-bus', e, 'The bus feed'); }
@@ -486,7 +487,7 @@ async function fetchCPCB() {
   return Object.values(st);
 }
 async function liveAir() {
-  let html = '';
+  let html = '', err = null, model = null;
   try { const st = LV.air = LV.air || await fetchCPCB(); const pm = st.filter(s => s.p['PM2.5'] != null).sort((a, b) => b.p['PM2.5'] - a.p['PM2.5']);
     if (!pm.length) throw new Error('no PM2.5 readings returned');
     const med = pm[Math.floor(pm.length / 2)].p['PM2.5'], bm = band(med);
@@ -494,8 +495,13 @@ async function liveAir() {
       <div class="list" style="margin-top:8px;max-height:210px;overflow:auto">${pm.map(s => { const b = band(s.p['PM2.5']); return `<div class="li"><span>${esc(s.name.replace(/, Mumbai.*/, ''))}</span><span class="num">${nfi(s.p['PM2.5'])}</span><span class="pill ${b[2]}">${b[1]}</span></div>`; }).join('')}</div>
       <div class="src-line">CPCB via data.gov.in, readings stamped ${esc(pm[0].at || '')}. Averages as published, banded on the national index for PM2.5.</div>`;
     drawAQ();
-  } catch (e) { html += `<p><span style="color:var(--bad)">CPCB monitors did not answer (${esc(e.message)}).</span></p>`; }
-  try { const j = await getJSON(srcUrl('om_aq')); const c = j[2].current; html += `<p class="small muted" style="margin-top:8px">Copernicus model for central Mumbai: PM2.5 ${nfi(c.pm2_5)}, PM10 ${nfi(c.pm10)}, NO₂ ${nfi(c.nitrogen_dioxide)}, ozone ${nfi(c.ozone)} µg/m³.</p>`; } catch (e) {}
+  } catch (e) { err = e; LV.air = null; }
+  try { const j = await getJSON(srcUrl('om_aq')); model = j[2].current; } catch (e) {}
+  // the monitors' service is often slow or busy; the model reading then leads, and the tile says so quietly
+  if (err && model && isFinite(model.pm2_5)) { const bm = band(model.pm2_5);
+    html += `<div class="big num">${nfi(model.pm2_5)} <span style="font-size:15px;font-weight:500">µg/m³</span></div><p class="small">PM2.5 now in central Mumbai, from the Copernicus air-quality model. <span class="pill ${bm[2]}">${bm[1]}</span></p>`; }
+  if (err) html += `<p class="small muted" style="margin-top:8px">The CPCB monitors are not answering just now${model ? ', so the model reading stands in' : ''}. Refresh all asks them again.</p>`;
+  if (model) html += `<p class="small muted" style="margin-top:8px">Copernicus model for central Mumbai: PM2.5 ${nfi(model.pm2_5)}, PM10 ${nfi(model.pm10)}, NO₂ ${nfi(model.nitrogen_dioxide)}, ozone ${nfi(model.ozone)} µg/m³.</p>`;
   tile('t-air', html);
 }
 function drawAQ() {
