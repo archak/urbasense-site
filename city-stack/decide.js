@@ -206,7 +206,7 @@ function metro() {
 function initMap() {
   if (!window.L) { $('#dmap').innerHTML = '<p style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return false; }
   map = L.map('dmap', { preferCanvas: true, minZoom: 9, maxZoom: 16, zoomSnap: 0.25, zoomControl: false }); L.control.zoom({ position: 'topright' }).addTo(map);
-  map.attributionControl.setPrefix('').addAttribution('Urbasense · OpenStreetMap, DataMeet, India_GTFS, MCGM');
+  map.attributionControl.setPrefix('').addAttribution('OpenStreetMap, DataMeet, India_GTFS, MCGM');
   for (const [n, z] of [['ddeco', 410], ['dmarks', 420]]) { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = 'none'; }
   canvas = L.canvas({ padding: 0.3 }); deco = L.canvas({ pane: 'ddeco', padding: 0.3 }); marks = L.canvas({ pane: 'dmarks', padding: 0.3 });
   tip = L.tooltip({ direction: 'top', offset: [0, -8], opacity: 1 }); lineLayer = L.layerGroup().addTo(map);
@@ -290,15 +290,15 @@ function openNote() {
   const tbl = N.table ? `<table class="ntbl"><thead><tr>${N.table[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${N.table[1].map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
   const rows = N.rows ? `<table class="ntbl kv2"><tbody>${N.rows.map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('')}</tbody></table>` : '';
   const list = N.list && N.list[1].length ? `<h3>${esc(N.list[0])}</h3><table class="ntbl kv2"><tbody>${N.list[1].map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('')}</tbody></table>` : '';
-  $('#note-page').innerHTML = `<header><div class="nb">${CS.logo(26)}<span class="nbw">${CS.wordmark(19)}<span>City Stack</span></span></div><div class="nd">Greater Mumbai · ${d}</div></header>
+  $('#note-page').innerHTML = `<header><div class="nb">City Stack</div><div class="nd">Greater Mumbai · ${d}</div></header>
     <p class="nk">Note for the file</p><h1>${esc(N.title)}</h1><div class="nf"><b>Finding.</b> ${esc(N.finding)}</div>${N.sample ? `<div class="nsample"><b>Sample data.</b> ${esc(N.sample)}</div>` : ''}
     <div class="ncols"><div>${rows}${tbl ? '' : list}<h3>How far to trust it</h3><p>${esc(N.rel)}</p></div>${img ? `<figure><img src="${img}" alt="Map for this finding"><figcaption>${esc(N.figcap || plain(($('#dc-legend .t') || { outerHTML: '' }).outerHTML))}</figcaption></figure>` : ''}</div>${tbl}
     <h3>Basis</h3><p>${esc(N.basis || S.basis || '')}</p>
     <h3>Limits</h3><p>${N.limits ? esc(N.limits) : `The figures describe travel time and reach by public transport. They are not ridership or road-traffic forecasts. Population is from 2011. Zones cover Greater Mumbai only.`}</p>
-    <footer>${esc(N.foot || 'Prepared with Urbasense City Stack. Open data: India_GTFS, DataMeet, MCGM, OpenStreetMap.')}</footer>`;
+    <footer>${esc(N.foot || 'Prepared with City Stack. Open data: India_GTFS, DataMeet, MCGM, OpenStreetMap.')}</footer>`;
   $('#note').hidden = false; document.body.classList.add('noting'); $('#note-copied').textContent = '';
 }
-function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.finding}\n` + (N.sample ? `\nSample data. ${N.sample}\n` : ''); if (N.rows) t += '\n' + N.rows.map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; if (N.table) t += '\n' + [N.table[0]].concat(N.table[1]).map(r => r.join(' | ')).join('\n') + '\n'; if (N.list && N.list[1].length) t += `\n${N.list[0]}\n` + N.list[1].map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; return t + `\nHow far to trust it. ${N.rel}\n\nSource: Urbasense City Stack, Greater Mumbai.`; }
+function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.finding}\n` + (N.sample ? `\nSample data. ${N.sample}\n` : ''); if (N.rows) t += '\n' + N.rows.map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; if (N.table) t += '\n' + [N.table[0]].concat(N.table[1]).map(r => r.join(' | ')).join('\n') + '\n'; if (N.list && N.list[1].length) t += `\n${N.list[0]}\n` + N.list[1].map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; return t + `\nHow far to trust it. ${N.rel}\n\nSource: City Stack, Greater Mumbai.`; }
 
 // ---------------------------------------------------------------- tour
 const TOUR = [['#dc-switch', 'Start with the decision', 'The questions an authority asks, in groups. Pick the one in front of you.'], ['#dc-in', 'Set it up', 'Choose a plan, a place or a destination. Nothing here needs training.'], ['#dc-finding', 'Read the finding', 'One sentence you can repeat in a meeting, with the numbers under it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
