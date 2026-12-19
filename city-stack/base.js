@@ -95,14 +95,21 @@ function snapshot(map, lab) {
 }
 // the engine, when it is the one serving this page. CS.engine is null until asked, then false or its health reply.
 let engine = null, internal = false;
+const held = k => { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const hold = (k, v) => { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) {} };
+// what a call to the engine carries, kept for this browser tab only: a signed-in person's session, or a key typed in
+function auth() { const h = {}, key = held('cs-api-key'), tok = held('cs-session'); if (key) h['X-API-Key'] = key; if (tok) h.Authorization = 'Bearer ' + tok; return h; }
 async function api(path, o = {}) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), o.ms || 20000);
-  let key = ''; try { key = sessionStorage.getItem('cs-api-key') || ''; } catch (e) {}
-  try { const r = await fetch('api/' + path, { method: o.body ? 'POST' : 'GET', headers: Object.assign({}, o.body ? { 'Content-Type': 'application/json' } : {}, key ? { 'X-API-Key': key } : {}), body: o.body ? JSON.stringify(o.body) : undefined, signal: c.signal });
-    if (!r.ok) { let m = 'HTTP ' + r.status; try { m = (await r.json()).detail || m; } catch (e) {} const err = new Error(m); err.status = r.status; throw err; } return o.text ? await r.text() : await r.json(); }
+  const c = new AbortController(), t = setTimeout(() => c.abort(), o.ms || 20000), tok = held('cs-session');
+  try { const r = await fetch('api/' + path, { method: o.body ? 'POST' : 'GET', headers: Object.assign(o.body ? { 'Content-Type': 'application/json' } : {}, auth()), body: o.body ? JSON.stringify(o.body) : undefined, signal: c.signal });
+    if (!r.ok) { let m = 'HTTP ' + r.status; try { m = (await r.json()).detail || m; } catch (e) {} if (r.status === 401 && tok) { hold('cs-session', ''); hold('cs-who', ''); } const err = new Error(m); err.status = r.status; throw err; } return o.text ? await r.text() : await r.json(); }
   catch (e) { if (e.status) throw e; throw new Error(e.name === 'AbortError' ? 'the engine took too long' : (e.message || 'failed')); }
   finally { clearTimeout(t); }
 }
+// a person on the engine's list signs in with their own name; the session ends when they sign out, when it runs out,
+// or when whoever runs the engine takes them off the list
+async function signIn(name, password) { const r = await api('sign-in', { body: { name, password } }); hold('cs-session', r.token); hold('cs-who', r.name); return r; }
+async function signOut() { try { await api('sign-out', { body: {} }); } catch (e) {} hold('cs-session', ''); hold('cs-who', ''); }
 async function findEngine() { try { const h = await api('health', { ms: 4000 }); engine = h && h.engine ? h : false; } catch (e) { engine = false; } return engine; }
 // The engine keeps further pages for the people it lets in. This page holds none of them: it asks the engine for the
 // list and runs what comes back. Returns true when they are in place, false when there is no engine or it wants a key.
@@ -116,5 +123,5 @@ async function loadInternal() {
   js.forEach((t, i) => { const sc = document.createElement('script'); sc.textContent = t + '\n//# sourceURL=internal/' + list.js[i]; document.head.appendChild(sc); });
   return true;
 }
-return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, hav, icon, addBase, snapshot, BASE, api, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; } };
+return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, hav, icon, addBase, snapshot, BASE, api, auth, signIn, signOut, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; }, get who() { return held('cs-who'); } };
 })();
