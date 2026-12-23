@@ -3,7 +3,9 @@
 Decide.register({
   id: 'signals', group: 'roads', icon: 'signals', short: 'Retime signals', metro: false,
   title: 'What would retiming the signals do on this road?',
-  blurb: 'One corridor, junction by junction: the drive end to end, the wait at each signal and the wait to cross on foot, today and with retimed signals.',
+  blurb: 'One corridor, junction by junction: the drive, the waits and the time to cross on foot.',
+  lead: { file: 'signals', pub: true, say(k, R) { const P = R.periods[0], t = P.travel_s[Object.keys(P.travel_s)[0]], ms = s => { s = Math.round(s); return Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s'; };
+    return [`Retimed signals on ${k.esc(R.corridor.short)} would cut the ${k.esc(P.name.toLowerCase())} drive from ${ms(t[0])} to <b>${ms(t[1])}</b>.`, k.gradeOf(R)]; } },
   async run(k) {
     const { esc, nfi, L, state: st } = k;
     const R = await k.pub('signals'); if (!k.alive()) return;
@@ -41,7 +43,7 @@ Decide.register({
     k.out(k.finding(f) + k.tiles(kp) + `<h4>Wait at each junction, south to north</h4><div class="hbars2">${rows}</div>
       <p class="hint"><span class="key2 a"></span> today <span class="key2 b"></span> retimed. The two letters grade each junction today and retimed, from A (little wait) to F.${worse.length ? ` ${worse.length === 1 ? 'One junction waits' : worse.length + ' junctions wait'} a little longer so that the road as a whole moves better.` : ''}${foot.length ? ` At ${foot.length} junction${foot.length > 1 ? 's' : ''} the time to cross on foot is still too short.` : ' Every junction keeps enough time to cross on foot.'}</p>` +
       k.basis(provs) + (more.html || '') + k.checks(full ? full.checks : R.checks, 'Checks on this answer') + k.rel(grade, why) + k.actions(), k.plain(f), note);
-    k.example(`Retimed signals on ${esc(C.short)} would cut the ${per} drive from ${ms(P.travel_s[dirs[0]][0])} to <b>${ms(P.travel_s[dirs[0]][1])}</b>${smp ? ' (sample counts)' : ''}.`);
+    k.lead(R);
 
     // the map: the corridor and its junctions, coloured by grade
     k.zonesOff(); const w = st.show === 'today' ? 0 : 1, tipOpt = { sticky: true, direction: 'top', opacity: 1, offset: [0, -8] };

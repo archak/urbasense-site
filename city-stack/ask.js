@@ -48,7 +48,7 @@ const RULES = [
       [/\b(charg(e|es|ed|ing)|pric(e|es|ed|ing)|fees?|tax(es|ed)?|levy|toll(s|ed)?|cost(s|lier)?)\b/, 1]], set: () => [{}, ''] },
   { to: 'live', page: 'Live feeds', words: [[/\b(air quality|aqi|pm ?2\.?5|pm ?10|pollution|smog|weather|temperature|humidity|earthquakes?|live (bus(es)?|feeds?)|sea level|waves?)\b/, 3], [/\b(right now|at the moment|today)\b/, 1]], set: () => [{}, ''] },
   { to: 'vehicles', page: 'Vehicles and road safety', words: [[/\b(vehicle registrations?|registered vehicles|how many (cars|vehicles|two[- ]wheelers)|vehicle (growth|numbers?)|two[- ]wheelers?|highway gateways?)\b/, 3]], set: () => [{}, ''] },
-  { to: 'explore', page: 'Explore the city', words: [[/\b(population|density|slums?|census|residents)\b/, 2], [/\b(wards?|map)\b/, 1], [/\b(how many people live|show (me )?the (city|map|wards?))\b/, 3]], set: () => [{}, ''] },
+  { to: 'explore', page: 'City map', words: [[/\b(population|density|slums?|census|residents)\b/, 2], [/\b(wards?|map)\b/, 1], [/\b(how many people live|show (me )?the (city|map|wards?))\b/, 3]], set: () => [{}, ''] },
   { to: 'sources', page: 'Data', words: [[/\b(data sources?|sources?|credits?|licen[cs]es?|where (do|does|did) (the|this|these|your) (data|figures|numbers))\b/, 3]], set: () => [{}, ''] },
   { to: 'checks', page: 'Checks', words: [[/\b(how (do you|is (it|this)|are (they|these)) (know|worked out|calculated|checked)|accura\w+|reliab\w+|valid\w+|can (i|we) trust|how far to trust)\b/, 3], [/\b(method\w*|checks?|evidence)\b/, 2]], set: () => [{}, ''] }];
 
@@ -88,7 +88,7 @@ const EXAMPLES = [['monsoon', 'Where will water stand after 200 mm of rain?'], [
 function init() {
   const f = $('#ask'); if (!f) return; const inp = $('#ask-q');
   f.onsubmit = e => { e.preventDefault(); go(inp.value); };
-  const eg = EXAMPLES.filter(x => window.Decide.has(x[0])).slice(0, 5);
+  const eg = EXAMPLES.filter(x => window.Decide.has(x[0])).slice(0, 3);
   $('#ask-eg').innerHTML = eg.length ? '<span>Try:</span>' + eg.map(x => `<button type="button">${esc(x[1])}</button>`).join('') : '';
   $$('#ask-eg button').forEach(b => b.onclick = () => { inp.value = b.textContent; go(inp.value); });
 }

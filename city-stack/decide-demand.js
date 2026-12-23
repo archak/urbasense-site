@@ -2,7 +2,9 @@
 Decide.register({
   id: 'demand', group: 'growth', icon: 'demand', short: 'Fares, fuel, parking',
   title: 'What would a fare, fuel or parking change do?',
-  blurb: 'How many trips would move between car, two-wheeler, bus, train and metro, and what that does to traffic on the roads.',
+  blurb: 'How many trips would move between car, two-wheeler, bus, train and metro.',
+  lead: { file: 'demand', say(k, D) { const s = D.scenarios.find(x => x.id === 'fare_down_25'); if (!s) return null;
+    return [`Bus and rail fares 25% lower would bring about <b>${k.people(Math.round(s.pt_trips_change))} more trips a day</b> by public transport.`, k.gradeOf(D)]; } },
   async run(k) {
     const { esc, nfi, people, state: st } = k;
     const D = await k.load('demand');
@@ -45,8 +47,7 @@ Decide.register({
       table: [['Mode', 'Today', 'With the change', 'Change'], rows.map(r => [r.name, people(r.a), people(r.b), n(r.d)])],
       rel: k.REL[grade][0] + '. ' + why, basis: more.basis || basisText, limits: (D.limits || []).join(' ') };
     k.out(k.finding(f) + k.tiles(kp) + modes + roads + co2 + k.basis(D.prov) + lim + (more.html || '') + k.checks(D.checks, 'Checks on this model') + k.rel(grade, why) + k.actions(), k.plain(f), note);
-    const fd = S.find(s => s.id === 'fare_down_25');
-    if (fd) k.example(`Bus and rail fares 25% lower: about <b>${people(Math.round(fd.pt_trips_change))}</b> more trips a day by public transport.`);
+    k.lead(D);
     const at = new Map(D.zones.id.map((id, j) => [String(id), j]));
     const dz = i => { const j = at.get(String(k.Z[i].id)); return j == null ? 0 : 100 * (C.zones.pt_share[j] - base.zones.pt_share[j]); };
     k.paint({ title: 'Change in public transport\'s share of trips, points', breaks: [-2, -0.5, 0.5, 2, 5],

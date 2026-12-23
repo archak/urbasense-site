@@ -48,7 +48,10 @@
   Decide.register({
     id: 'sim', group: 'roads', icon: 'sim', short: 'Signals that respond', metro: false,
     title: 'What if the signals responded to traffic?',
-    blurb: 'One corridor played second by second: today\'s signal plans beside retimed plans, signals that respond to the traffic in front of them, and a learning controller.',
+    blurb: 'One corridor played second by second under each way of running its signals.',
+    lead: { file: 'sim', pub: true, say(k, R) { const P = R.periods[0], res = R.results[P.id] || {}, base = res.today, by = w => res[w.id].delay_person_s[0];
+      const top = R.ways.filter(w => w.id !== 'today' && res[w.id] && res[w.id].delay_person_s).sort((a, b) => by(a) - by(b))[0]; if (!base || !top) return null;
+      return [`On ${k.esc(R.corridor.short)}, ${k.esc(top.name.toLowerCase())} would cut the ${k.esc(P.label.toLowerCase())} delay per person from ${secs(base.delay_person_s[0])} to <b>${secs(by(top))}</b>.`, k.gradeOf(R)]; } },
     async run(k) {
       const { esc, nfi, L, state: st } = k, X = k.ext;
       const [R, P] = await Promise.all([k.pub('sim'), k.pub('sim_play').catch(() => null)]); if (!k.alive()) return;
@@ -103,7 +106,7 @@
         limits: 'The traffic is held fixed: drivers who would change route or time once the road runs differently are not counted. Signals that respond to traffic need working detectors on every approach. A gain in a simulation has to be confirmed by a trial on the road.' };
       k.out(k.finding(f) + k.tiles(kp) + (top ? `<p class="hint">Today's plans <span aria-hidden="true">→</span> ${esc(top.name.toLowerCase())}, ${esc(per)}, mean of ${R.runs} runs.</p>` : '') + table + board +
         k.basis(provs) + (more.html || '') + k.checks(full ? full.checks : R.checks, 'Checks on this answer') + k.rel(grade, why) + k.actions(), k.plain(f), note);
-      if (base && top && st.per === R.periods[0].id) k.example(`On ${esc(C.short)}, ${esc(top.name.toLowerCase())} would cut the ${esc(per)} delay per person from ${secs(base.delay_person_s[0])} to <b>${secs(res[top.id].delay_person_s[0])}</b>${smp ? ' (sample counts)' : ''}.`);
+      k.lead(R);
 
       // the map: the corridor, and the playback drawn over it
       k.zonesOff();

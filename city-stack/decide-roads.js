@@ -4,7 +4,10 @@
 Decide.register({
   id: 'roads', group: 'roads', icon: 'roads', short: 'Car or transit',
   title: 'Car or public transport: which is faster?',
-  blurb: 'Door-to-door time to each job centre by car, with and without traffic, beside the same trip by bus, train and metro.',
+  blurb: 'Door-to-door times to each job centre by car, beside the same trip by bus, train and metro.',
+  lead: { file: 'roads', say(k, R) { const h = R.hubs.findIndex(x => x.id === 'BKC'), P = R.periods.find(p => p.id === 'am'); if (h < 0 || !P) return null;
+    const grade = k.gradeOf(R, P.prov || R.prov), avg = M => k.nfi(k.Z.reduce((s, z, i) => s + M[i][h] * k.pop[i], 0) / k.tot);
+    return [`In the morning peak a car takes <b>${avg(P.car_min)} minutes</b> to BKC against ${avg(R.pt_min)} by public transport${R.credit && grade !== 'demo' ? ` (driving time: <span class="credit-name" translate="no">${k.esc(R.credit)}</span>)` : ''}.`, grade]; } },
   async run(k) {
     const { esc, nfi, pct, people, state: st, Z, pop, tot } = k;
     const R = await k.load('roads'); if (!k.alive()) return;
@@ -41,7 +44,7 @@ Decide.register({
     k.out(k.finding(f) + k.tiles(kp) + (credit ? `<p class="hint">Driving times${smp ? ' on empty roads' : ''}: ${credit}</p>` : '') + `<h4>Wards that lose most time to traffic on this trip</h4>` +
       k.bars(topLost.map(w => [w.id + ' ' + w.name, w.lost, nfi(w.lost) + ' min']), Math.max(topLost[0].lost, 1)).replace('class="hbars"', 'class="hbars warm"') +
       far + k.basis(provs) + (more.html || '') + k.checks(R.checks) + k.rel(grade, why) + k.actions(), k.plain(f), note);
-    if (st.hub === 'BKC' && st.per === 'am') k.example(`In the morning peak a car takes ${nfi(avg(car))} minutes to BKC against ${nfi(avg(pt))} by public transport${smp ? ' (sample traffic)' : credit ? ` (driving time: ${credit})` : ''}.`);
+    k.lead(R);
     const tip = (i, z) => `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(k.wardName(z.ward))}<br>Car ${car[i]} min (${free[i]} on empty roads) · transit ${pt[i]} min`;
     if (st.map === 'gap') k.paint({ title: `To ${R.hubs[h].name}, ${P.label.toLowerCase()}: transit minus car, minutes`, breaks: [-10, 0, 10, 20],
       labels: ['Transit faster by 10 or more', 'Transit faster', 'Car faster by up to 10', 'Car faster by 10 to 20', 'Car faster by 20 or more'],
