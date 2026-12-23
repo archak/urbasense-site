@@ -78,13 +78,14 @@ let zoneLayers = [], hoverZone = null;
 function initMap() {
   if (!window.L) { $('#map').innerHTML = '<p style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return false; }
   map = L.map('map', { preferCanvas: true, minZoom: 10, maxZoom: 17, zoomSnap: 0.5, attributionControl: true });
-  map.attributionControl.setPrefix('').addAttribution('OpenStreetMap, DataMeet, India_GTFS, MCGM');
+  map.attributionControl.setPrefix('').addAttribution(CS.MAP_CREDIT);
   for (const [n, z] of [['under', 350], ['deco', 410], ['marks', 420]]) { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = 'none'; }
   mainCanvas = L.canvas({ padding: 0.3 }); decoCanvas = L.canvas({ pane: 'deco', padding: 0.3 }); markCanvas = L.canvas({ pane: 'marks', padding: 0.3 });
   tip = L.tooltip({ direction: 'top', offset: [0, -8], opacity: 1 });
   for (const k of ['rail', 'bus', 'stops', 'slums', 'live', 'aq']) L_[k] = L.layerGroup();
   map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { padding: [10, 10] });
   if (window.CS && CS.D.base) CS.addBase(map, { rail: false });
+  $('#v-map').addEventListener('cs-side', () => map.invalidateSize({ animate: false }));          // the side panel was dragged or folded
   map.on('mousemove', e => showTip(e));
   map.on('mouseout', () => map.closeTooltip(tip));
   map.on('click', e => { if (map.getZoom() < 12) return; const h = hitMarker(e.containerPoint, 12); if (h) L.popup({ maxWidth: 260 }).setLatLng(h.ll).setContent(h.html).openOn(map); });

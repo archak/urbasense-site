@@ -76,6 +76,7 @@ function go(text) {
     out.hidden = false;
     out.innerHTML = '<p>No question on this page answers that yet. Name the subject, such as rain, buses, signals, a metro line, road safety, fares or parking, or pick a question below.</p>' +
       (P.near.length ? `<div class="ask-pick"><span>Nearest:</span>${P.near.map(m => `<a href="#${m.to}">${esc(m.title)}</a>`).join('')}</div>` : '');
+    out.scrollIntoView({ block: 'nearest' });          // on a small screen it can stand below what is seen
     return false;
   }
   out.hidden = true; out.innerHTML = '';

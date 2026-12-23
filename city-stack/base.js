@@ -28,6 +28,7 @@ const P = {
   gaps: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   metro: '<rect x="6" y="3" width="12" height="13" rx="3"/><path d="M6 10h12M9 20l1.5-4M15 20l-1.5-4"/><path d="M9.5 13.2h.01M14.5 13.2h.01"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>', chev: '<path d="M6 9l6 6 6-6"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  left: '<path d="M14.5 6l-6 6 6 6"/>', right: '<path d="M9.5 6l6 6-6 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', reset: '<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5"/>',
   note: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', print: '<path d="M7 8V3h10v5"/><rect x="4" y="8" width="16" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
   signals: '<rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="17" r="1.6"/>',
@@ -45,6 +46,7 @@ const P = {
 const icon = (n, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
 
 // ---------------------------------------------------------------- drawn basemap
+const MAP_CREDIT = 'OpenStreetMap, DataMeet, India_GTFS, MCGM';          // what these maps are drawn from, named on each
 const BASE = { sea: '#cfe0ec', land: '#f4f2ec', park: '#d6e7ce', lake: '#b3d1e8', road: '#ffffff', casing: '#cfc9b9', rail: '#55626f' };
 function addBase(map, o = {}) {
   const b = D.base; if (!b || !window.L) return null;
@@ -60,7 +62,7 @@ function addBase(map, o = {}) {
   for (const r of b.roads) L.polyline(dec(r[1]), { renderer: rRoad, color: BASE.road, weight: r[0] === 1 ? 1.8 : 0.9, opacity: r[0] === 1 ? 0.95 : 0.8, interactive: false }).addTo(roads);
   roads.addTo(map);
   if (o.rail !== false) load('rail').then(r => { for (const k in r.lines) for (const c of r.lines[k]) { L.polyline(c, { renderer: rRoad, color: BASE.rail, weight: 2.2, opacity: 0.9, interactive: false }).addTo(map); L.polyline(c, { renderer: rRoad, color: '#ffffff', weight: 1, opacity: 0.9, dashArray: '5 6', interactive: false }).addTo(map); } });
-  map.setMaxBounds([[18.8, 72.4], [19.42, 73.45]]);
+  map.setMaxBounds([[18.8, 72.307], [19.42, 73.45]]);
   const lab = labels(map, b.labels);
   return { roads, labels: lab };
 }
@@ -93,6 +95,47 @@ function snapshot(map, lab) {
     for (const p of lab.placed) { ctx.font = (p.k === 'r' ? '700 10px ' : p.k === 'w' || p.k === 'p' ? 'italic 11px ' : '10.5px ') + 'IBM Plex Sans, sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.strokeText(p.t, p.x, p.y); ctx.fillStyle = p.k === 'w' ? '#4a7da6' : p.k === 'p' ? '#4b7a52' : p.k === 'r' ? '#5a6672' : '#3d4a57'; ctx.fillText(p.t, p.x, p.y); } }
   try { return out.toDataURL('image/png'); } catch (e) { return null; }
 }
+// one layer of a grid of water depths as a picture: two bits a cell, dry or one of three bands
+const WATER = ['#8dbdf2', '#1c62bd', '#0b2a66'];
+function depthPicture(G, layer) {
+  const n = G.nx * G.ny, raw = atob(layer), cv = document.createElement('canvas'), rgb = WATER.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))); cv.width = G.nx; cv.height = G.ny;
+  const ctx = cv.getContext('2d'), im = ctx.createImageData(G.nx, G.ny);
+  for (let i = 0; i < n; i++) { const b = (raw.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3; if (!b) continue; const c = rgb[b - 1], o = i * 4; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 240; }
+  ctx.putImageData(im, 0, 0); return cv;
+}
+// ---------------------------------------------------------------- a side panel that drags and folds
+// view: a screen with its side panel first and a map beside it. prop: the custom property on the page's root that holds the
+// panel's width. key: where this browser keeps that width. A script in the page's head puts both the width and the fold back
+// before anything is drawn, and the style sheet holds the width between its limits when the window is smaller than it was.
+// After a change the view gets a 'cs-side' event, at most one a frame, so that its map can take its new size.
+const SIDE = { least: 300, most: 720, share: 0.6, step: 16, leap: 64 };
+function splitter(view, prop, key) {
+  if (!view) return null;
+  const root = document.documentElement, panel = view.firstElementChild, fold = key.replace('side', 'fold'), cls = fold.slice(3), bar = document.createElement('div'), tab = document.createElement('button');
+  const keep = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
+  const folded = () => root.classList.contains(cls), width = () => Math.round(panel.getBoundingClientRect().width), most = () => Math.max(SIDE.least, Math.floor(Math.min(SIDE.most, view.clientWidth * SIDE.share)));
+  let frame = 0, grab = null;
+  const now = () => { cancelAnimationFrame(frame); frame = 0; view.dispatchEvent(new Event('cs-side')); }, tell = () => { if (!frame) frame = requestAnimationFrame(now); };
+  const read = () => { if (!view.clientWidth || folded()) return; bar.setAttribute('aria-valuemin', SIDE.least); bar.setAttribute('aria-valuemax', most()); bar.setAttribute('aria-valuenow', Math.min(most(), width())); };
+  const size = w => { root.style.setProperty(prop, Math.round(Math.min(most(), Math.max(SIDE.least, w))) + 'px'); read(); tell(); };
+  const save = () => { const w = parseInt(root.style.getPropertyValue(prop), 10); if (w) keep(key, w); };          // the width that was chosen, also where a small window shows less of it
+  const reset = () => { root.style.removeProperty(prop); keep(key, null); read(); tell(); };
+  const face = () => { const f = folded(); tab.innerHTML = f ? icon('right', 15) + '<span>Show panel</span>' : icon('left', 16); tab.setAttribute('aria-expanded', !f); if (f) { tab.removeAttribute('aria-label'); tab.title = ''; } else { tab.setAttribute('aria-label', 'Hide panel'); tab.title = 'Hide panel'; } };
+  const open = on => { root.classList.toggle(cls, !on); keep(fold, on ? null : '1'); face(); read(); tell(); };
+  view.classList.add('sp'); bar.className = 'sp-bar'; tab.className = 'sp-tab'; tab.type = 'button';
+  for (const [k, v] of [['role', 'separator'], ['tabindex', '0'], ['aria-orientation', 'vertical'], ['aria-label', 'Drag to resize the panel'], ['aria-controls', panel.id], ['title', 'Drag to resize the panel. Double-click to reset it.']]) bar.setAttribute(k, v);
+  tab.setAttribute('aria-controls', panel.id); panel.after(bar, tab);
+  bar.onpointerdown = e => { if (e.button) return; grab = e.clientX - panel.getBoundingClientRect().right; bar.setPointerCapture(e.pointerId); view.classList.add('sizing'); };
+  bar.onpointermove = e => { if (grab != null) size(e.clientX - grab - panel.getBoundingClientRect().left); };
+  bar.onpointerup = bar.onpointercancel = bar.onlostpointercapture = () => { if (grab == null) return; grab = null; view.classList.remove('sizing'); save(); now(); };
+  bar.ondblclick = reset;
+  bar.onkeydown = e => { if (e.altKey || e.ctrlKey || e.metaKey) return; const by = e.shiftKey ? SIDE.leap : SIDE.step, to = { ArrowLeft: width() - by, ArrowRight: width() + by, Home: SIDE.least, End: most() }[e.key];
+    if (e.key === 'Enter') { e.preventDefault(); reset(); } else if (to != null) { e.preventDefault(); size(to); save(); } };
+  // the second click of a double-click must not land on what has just come to stand under the pointer
+  let still = 0; tab.onclick = () => { open(folded()); view.classList.add('turning'); clearTimeout(still); still = setTimeout(() => view.classList.remove('turning'), 400); };
+  face(); if (window.ResizeObserver) { const o = new ResizeObserver(read); o.observe(view); o.observe(panel); }
+  return { open, get folded() { return folded(); } };
+}
 // the engine, when it is the one serving this page. CS.engine is null until asked, then false or its health reply.
 let engine = null, internal = false;
 const held = k => { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } };
@@ -123,5 +166,5 @@ async function loadInternal() {
   js.forEach((t, i) => { const sc = document.createElement('script'); sc.textContent = t + '\n//# sourceURL=internal/' + list.js[i]; document.head.appendChild(sc); });
   return true;
 }
-return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, hav, icon, addBase, snapshot, BASE, api, auth, signIn, signOut, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; }, get who() { return held('cs-who'); } };
+return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, hav, icon, addBase, snapshot, depthPicture, splitter, BASE, WATER, MAP_CREDIT, api, auth, signIn, signOut, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; }, get who() { return held('cs-who'); } };
 })();
