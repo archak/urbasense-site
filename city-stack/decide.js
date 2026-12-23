@@ -240,7 +240,7 @@ function paint(o) {
   if (!map) return; zonesShown = true; $('#dc-legend').hidden = false; const hubMark = ST.task === 'plan' || ST.task === 'rank' || ST.task === 'metro';
   zones.forEach((l, i) => { const v = o.val(i); let c = 0; while (c < o.breaks.length && v >= o.breaks[c]) c++; const sel = ST.sel === i && (ST.task === 'site' || ST.task === 'gaps');
     l.setStyle({ fillColor: o.none && c === 0 ? NONE : o.cols[c], fillOpacity: o.fill != null ? o.fill : o.none && c === 0 ? 0.45 : 0.8, color: sel ? '#0d1b2e' : o.line || '#ffffff', weight: sel ? 3.5 : 0.5, opacity: 1 }); if (sel) l.bringToFront(); });
-  $('#dc-legend').innerHTML = `<div class="t">${esc(o.title)}</div>` + o.labels.map((t, i) => `<div class="row"><span class="sw" style="background:${o.none && i === 0 ? NONE : o.cols[i]}"></span>${t}</div>`).join('') + (hubMark ? `<div class="row"><span class="sw hubsw"></span>${esc(hubName())}</div>` : '');
+  $('#dc-legend').innerHTML = `<div class="t">${esc(o.title)}</div>` + o.labels.map((t, i) => `<div class="row"><span class="sw" style="background:${o.none && i === 0 ? NONE : o.cols[i]}"></span>${t}</div>`).join('') + (hubMark ? `<div class="row"><span class="sw hubsw"></span>${esc(hubName())}</div>` : '') + (o.credit ? `<div class="row"><span>${o.credit}</span></div>` : '');
   tipText = o.tip ? i => o.tip(i, Z[i]) : i => { const z = Z[i], v = o.val(i); return `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(wardName(z.ward))}<br>${esc(o.title.split(':').pop().trim())}: ${ST.task === 'site' ? grade(v) : Math.abs(v) < 1 && v !== 0 ? pct(v) : nfi(v)}`; };
 }
 

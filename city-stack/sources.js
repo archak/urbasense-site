@@ -32,6 +32,7 @@ window.SOURCES = [
   {"d": "Hazards", "n": "Climate projections to 2050", "h": "Open-Meteo, from downscaled CMIP6 models", "lic": "CC BY 4.0"},
   {"d": "Hazards", "n": "Disaster alerts", "h": "Global Disaster Alert and Coordination System (United Nations and European Commission)", "lic": "Free with attribution"},
   {"d": "Land and buildings", "n": "Place search", "h": "OpenStreetMap, Nominatim service", "lic": "ODbL"},
-  {"d": "Mobility", "n": "Driving distances on the open road map"}
+  {"d": "Mobility", "n": "Driving distances on the open road map"},
+  {"d": "Mobility", "n": "Road travel times with traffic", "h": "Google Maps"}
 ];
-window.SOURCES_MORE = 49;
+window.SOURCES_MORE = 48;
