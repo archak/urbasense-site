@@ -11,7 +11,7 @@
 window.HomeMap = (() => {
 'use strict';
 const { $, esc } = CS, FOOT = 64, EDGE = 12, FAR = [4, 15, 30, 50, 76, 106];
-const WAYS = [[1, 0], [-1, 0], [1, -0.8], [1, 0.8], [-1, -0.8], [-1, 0.8], [0, -1], [0, 1]];
+const WAYS = [[1, 0], [-1, 0], [1, -0.4], [1, 0.4], [-1, -0.4], [-1, 0.4], [1, -0.8], [1, 0.8], [-1, -0.8], [-1, 0.8], [0, -1], [0, 1], [0.5, -1], [0.5, 1], [-0.5, -1], [-0.5, 1]];
 const box = $('#hmap'), over = $('#hmap-over'), key = $('#hmap-key'), ask = $('.hero-ask');
 let map = null, scene = null, turn = 0, opened = false, fitted = '', drawn = '';
 const ready = Promise.race([document.fonts ? document.fonts.ready : null, new Promise(r => setTimeout(r, 1200))]);
@@ -68,7 +68,9 @@ function draw(enter) {
     return spots.map(([dx, dy, g]) => { const cx = x + dx * (g + w / 2), cy = y + dy * (g + h / 2), q = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], nx = Math.max(q[0] - 2, Math.min(q[2] + 2, x)), ny = Math.max(q[1], Math.min(q[3], y)), far = Math.hypot(nx - x, ny - y);
       return { q, far: g, line: far > r + 9 ? [[x + (nx - x) * r / far, y + (ny - y) * r / far], [nx, ny]] : null }; })
       .filter(({ q, line }) => q[0] >= 6 && q[1] >= 4 && q[2] <= W - 6 && q[3] <= H - FOOT && !taken.some(t => hit(t, q) || (line && !hit(t, [x, y, x, y]) && cuts(line, t)))); });
-  const place = order => { const got = [], full = []; let cost = 0; for (const i of order) { const c = every[i].find(({ q, line }) => !full.some(f => hit(f.box, q) || (f.line && cuts(f.line, q)) || (line && cuts(line, f.box)))); if (c) { got[i] = c; full.push({ box: [c.q[0] - 3, c.q[1] - 2, c.q[2] + 3, c.q[3] + 2], line: c.line }); cost += c.far; } else cost += 1e4; } return { got, full, cost }; };
+  const place = order => { const got = [], full = []; let cost = 0; for (const i of order) {
+    const at = [...P[i], ...P[i]], fits = under => every[i].find(({ q, line }) => !full.some(f => hit(f.box, q) || (f.line && cuts(f.line, q)) || (line && cuts(line, f.box) && !(under && hit(f.box, at))))); let c = fits(false); if (!c) { c = fits(true); cost += 200; }          // as a last resort the line starts under the name of the place next door
+    if (c) { got[i] = c; full.push({ box: [c.q[0] - 3, c.q[1] - 2, c.q[2] + 3, c.q[3] + 2], line: c.line }); cost += c.far; } else cost += 1e4; } return { got, full, cost }; };
   const first = names.map((n, i) => i), best = first.flatMap(i => { const o = first.slice(i).concat(first.slice(0, i)); return [o, o.slice().reverse()]; }).map(place).reduce((a, b) => (b.cost < a.cost ? b : a), { got: [], full: [], cost: Infinity });
   els.forEach((e, i) => { const c = best.got[i]; if (!c) { e.remove(); return; } const { q, line } = c, x = P[i][0];
     e.style.left = Math.round(q[0]) + 'px'; e.style.top = Math.round(q[1]) + 'px'; e.classList.add(q[2] < x ? 'west' : q[0] > x ? 'east' : 'mid');
