@@ -142,11 +142,10 @@ table{border-collapse:collapse;width:100%;font-size:14px} th,td{padding:9px 12px
 /* ================= v3: product shell, decisions, city data, note, tour ================= */
 :root{--font-m:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;--bg:#f3f5f8;--panel:#ffffff;--panel2:#f5f7fa;--ink:#0f1c2e;--muted:#566376;--line:#dde3ea;--accent:#f0562b;--accent-ink:#ffffff;--link:#1b5fbf;--navy:#0d1b2e;--navy2:#182c49;--map-bg:#cfe0ec;--sh:0 1px 2px rgba(15,28,46,.06),0 4px 16px rgba(15,28,46,.06)}
 body{display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"rail top" "rail main"}
-.rail{grid-area:rail;background:var(--navy);display:flex;flex-direction:column;gap:2px;padding:14px 8px;z-index:30}
-.rail a{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 2px;border-radius:12px;color:#9fb0c6;text-decoration:none;font-size:11.5px;font-weight:600}
+.rail{grid-area:rail;background:var(--navy);display:flex;flex-direction:column;gap:2px;padding:14px 6px;z-index:30}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 0;border-radius:12px;color:#9fb0c6;text-decoration:none;font-size:11.5px;font-weight:600;line-height:1.25;text-align:center}
 .rail a:hover{color:#fff;background:rgba(255,255,255,.06)}
 .rail a[aria-current="page"]{color:#fff;background:var(--navy2);box-shadow:inset 3px 0 0 var(--accent)}
-.rail .sp{flex:1}
 header.top{grid-area:top;padding:10px 20px;gap:12px}
 .cityc{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
 .top .tourbtn{margin-left:auto}.top .mode{margin-left:0}
@@ -171,20 +170,25 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .ml-w{font-style:italic;color:#4a7da6;font-size:11px}.ml-p{font-style:italic;color:#4b7a52;font-size:11px}.ml-r{font-weight:700;letter-spacing:.08em;color:#5a6672;font-size:10px}.ml-a{color:#5a6672}
 .legend{border-radius:10px;box-shadow:var(--sh)}.legend .sw.hubsw{background:#fff;border:3px solid var(--accent);border-radius:50%;width:12px;height:12px}
 /* ---- home ---- */
-.home{max-width:1120px;margin:0 auto;padding:36px 24px 56px;display:flex;flex-direction:column;gap:26px}
-.hero h1{font-size:40px;line-height:1.08;font-weight:800;margin:8px 0 10px;letter-spacing:-.02em}
-.hero .lede{font-size:17px;max-width:58ch}
-.jobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
-.job{display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;text-decoration:none;color:inherit;box-shadow:var(--sh);transition:transform .12s,box-shadow .12s,border-color .12s}
-.job:hover{transform:translateY(-2px);border-color:#b8c4d3;box-shadow:0 2px 4px rgba(15,28,46,.08),0 10px 28px rgba(15,28,46,.1)}
-.job .ji{width:40px;height:40px;border-radius:10px;background:#eaf1fb;color:var(--link);display:grid;place-items:center}
-.job b{font-family:var(--font-d);font-size:19px;line-height:1.2}.job p{color:var(--muted);font-size:14px}
-.job .eg{font-size:13px;background:var(--panel2);border-left:3px solid var(--accent);border-radius:4px;padding:7px 9px;margin-top:auto}
-.job .go{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px;color:var(--link)}
-.how{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.how div{padding:14px 16px;border-radius:12px;background:var(--navy);color:#cfd9e6;font-size:14px}
-.how b{display:flex;align-items:center;font-family:var(--font-d);font-size:16px;color:#fff;margin-bottom:4px}.how i{font-style:normal;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;margin-right:8px;flex:none}
-.trust{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.home{max-width:1120px;margin:0 auto;padding:32px 24px 56px;display:flex;flex-direction:column;gap:32px}
+.hero h1{font-size:40px;line-height:1.08;font-weight:800;margin:0 0 8px;letter-spacing:-.02em}
+.hero .lede{font-size:17px;max-width:62ch}.hero .lede a{display:none}
+.home h2{font-size:20px;margin-bottom:12px}
+/* the findings Home opens with look like the finding on a question's own screen */
+.heads{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.heads .finding{display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:16px;color:inherit;text-decoration:none}.heads .finding:hover{border-color:var(--accent)}
+.heads .finding p{font-size:19px;line-height:1.42;margin:0;min-height:2.84em;text-wrap:pretty}.heads b{white-space:nowrap}
+.heads .to{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
+.heads .q{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--link)}.heads .q svg{flex:none}.heads .r{display:inline-flex;align-items:center;gap:6px}
+/* every question, a row each */
+#qs-h{margin-bottom:4px}.qs{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin-top:12px}.qs>div{display:flex;flex-direction:column;gap:16px;min-width:0}
+.qg{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);overflow:hidden}.qg h3{padding:13px 16px 11px;font-size:15px}
+.qg a,.qg .soon{display:grid;grid-template-columns:36px minmax(0,1fr) 16px;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+.qg a:hover{background:var(--panel2)}.qg a:focus-visible{outline-offset:-2px}.qg a>svg{color:var(--link)}
+.qg .ji{width:36px;height:36px;border-radius:10px;background:#eaf1fb;color:var(--link);display:grid;place-items:center}
+.qg b{font-weight:600}.qg a>span>b,.qg .soon>span>b{display:block;font-family:var(--font-d);font-size:16px;font-weight:700;line-height:1.25}
+.qg .ln{display:block;font-size:13.5px;line-height:1.45;color:var(--muted);margin-top:2px;text-wrap:pretty}.qg .ln .pill{padding:0 7px;font-size:11.5px}.qg .soon{opacity:.75}
+.trust{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .trust div{background:var(--panel);padding:14px 16px}.trust b{display:block;font-family:var(--font-d);font-size:24px}.trust span{font-size:13px;color:var(--muted)}
 .more{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .more a{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);text-decoration:none;color:inherit}.more a:hover{border-color:#b8c4d3}.more svg{flex:none;color:var(--link)}.more small{display:block;color:var(--muted);font-size:12.5px}
@@ -222,7 +226,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .test{display:flex;gap:8px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);font-size:13.5px}.test>span:first-child{flex:1}.test:last-child{border-bottom:0}.test.tot{background:var(--panel2);font-weight:700}.test b{font-size:13px;font-weight:600;white-space:nowrap}.test b .was{font-weight:400;color:var(--muted)}.test .arr{margin:0}
 .empty{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px dashed #b8c4d3;border-radius:12px;color:var(--muted);font-size:14px}.empty svg{flex:none;color:var(--link)}
 #dc-mapbox{position:relative;min-height:0}#dmap{position:absolute;inset:0;background:var(--map-bg)}
-#dc-strip{position:absolute;left:8px;right:8px;bottom:22px;z-index:600;background:rgba(13,27,46,.94);color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.35;display:none;max-height:5.6em;overflow:hidden}#dc-strip b{color:#ffb59e}
+#dc-strip{position:absolute;left:8px;right:8px;bottom:22px;z-index:600;background:rgba(13,27,46,.94);color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.35;display:none}#dc-strip b{color:#ffb59e}#dc-strip p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 #dc-bar{left:10px;right:56px;top:10px;max-width:none;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;box-shadow:var(--sh)}
 /* ---- sub tabs, city data ---- */
 .subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);padding:0 16px;background:var(--panel);position:sticky;top:0;z-index:10;overflow-x:auto}
@@ -249,19 +253,20 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 @media (max-width:820px){
   body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"top" "main" "rail"}
   .rail{flex-direction:row;padding:4px 4px calc(4px + env(safe-area-inset-bottom));gap:0}
-  .rail .sp,.rail .hlp{display:none}
   .rail a{flex:1;padding:7px 2px 6px;font-size:10.5px;border-radius:10px;gap:3px}.rail a[aria-current="page"]{box-shadow:inset 0 3px 0 var(--accent)}
   header.top{padding:8px 12px}.top .tourbtn{display:none}.top .mode{margin-left:auto}
-  .home{padding:22px 14px 40px;gap:20px}.hero h1{font-size:30px}.hero .lede{font-size:15.5px}.how{grid-template-columns:1fr}.jobs{grid-template-columns:1fr}
+  .home{padding:18px 14px 40px;gap:26px}.hero h1{font-size:27px}.hero .lede{font-size:15.5px}.hero .lede a{display:inline-block;font-weight:600}.home h2{font-size:18px;margin-bottom:10px}
+  .heads,.qs{grid-template-columns:minmax(0,1fr)}.trust{grid-template-columns:repeat(2,minmax(0,1fr))}.heads{gap:10px}.heads .finding{padding:13px 14px;gap:10px}.heads .finding p{font-size:17px}.qg a,.qg .soon{padding:11px 14px}
   #v-dec.on{display:flex;flex-direction:column;height:auto}
   .dc-panel{display:contents}
+  /* the finding comes first: the row that changes the question, the question, its finding, then the map */
   .dc-switch{order:0;position:static;background:var(--panel)}
-  #dc-mapbox{order:1;height:42vh;min-height:290px;position:sticky;top:0;z-index:20;flex:none;border-bottom:1px solid var(--line)}
-  #dc-q{order:2;background:var(--panel);padding:14px 14px 2px}#dc-q h2{font-size:21px}#dc-find{order:3;background:var(--panel);padding:8px 14px 0}
+  #dc-q{order:1;background:var(--panel);padding:12px 14px 10px}#dc-q h2{font-size:21px}#dc-find{order:2;background:var(--panel);padding:0 14px 14px}
+  #dc-mapbox{order:3;height:42vh;min-height:290px;position:sticky;top:0;z-index:20;flex:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
   #dc-in{order:4;background:var(--panel);padding:10px 14px 6px}#dc-out{order:5;background:var(--panel);padding:10px 14px 28px}
   body.findhid #dc-strip{display:block}#dmap .leaflet-control-zoom{display:none}
   #dc-legend{top:6px;bottom:auto;left:6px;right:6px;max-width:none;display:flex;flex-wrap:wrap;gap:1px 10px;padding:5px 8px;font-size:10.5px}#dc-legend .t{flex-basis:100%;margin-bottom:1px}#dc-legend .row{line-height:1.35;gap:4px}
-  #dc-mapbox #dc-views{top:auto;bottom:22px;left:6px}#dc-mapbox #dc-views button{padding:6px 10px}#dmap .xlbl{display:none}
+  #dc-mapbox #dc-views{top:auto;bottom:22px;left:6px}#dc-views:not([hidden])~#dc-strip{bottom:62px}#dc-mapbox #dc-views button{padding:6px 10px}#dmap .xlbl{display:none}
   .cityc{display:none}
   .kpis.big .v{font-size:26px}.pagehead h2{font-size:23px}
   .hb{grid-template-columns:minmax(0,118px) 1fr auto}
@@ -284,7 +289,13 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .dc-groups a.on{color:var(--ink);background:var(--panel2);border-color:var(--line)}.dc-groups a:not(.on):hover{color:var(--ink)}
 .dc-switch .dc-tasks a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted);text-decoration:none;border:1px solid transparent;white-space:nowrap}
 .dc-switch .dc-tasks a.on{background:var(--navy);color:#fff}.dc-switch .dc-tasks a:not(.on):hover{border-color:var(--line);color:var(--ink)}
-.jobgroups{display:flex;flex-direction:column;gap:14px}.jobs-h{font-size:13px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:8px 0 -4px}
+.dc-pick{display:none}
+@media (max-width:820px){.dc-switch{padding:0}.dc-groups,.dc-tasks{display:none}.dc-pick{display:block}
+  .dc-pick summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:0 14px;font-size:13.5px;color:var(--muted);font-weight:600;cursor:pointer;list-style:none}.dc-pick summary::-webkit-details-marker{display:none}
+  .dc-pick summary b{display:inline-flex;align-items:center;gap:8px;font-weight:700;color:var(--link)}.dc-pick summary b::after{content:'';width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}.dc-pick[open] summary b::after{margin-top:4px;transform:rotate(225deg)}
+  .dc-pick[open]{padding-bottom:10px}.dc-pick h3{padding:12px 14px 4px;font-size:13px;color:var(--muted)}
+  .dc-switch .dc-pick a{display:flex;align-items:center;gap:10px;min-height:44px;margin:0 6px;padding:6px 8px;border:0;border-radius:8px;font-size:15px;line-height:1.3;color:var(--ink);white-space:normal}.dc-pick a svg{flex:none;color:var(--link)}.dc-switch .dc-pick a.on{background:var(--navy);color:#fff}.dc-pick a.on svg{color:#fff}
+}
 #dc-stage{position:absolute;inset:0;z-index:700;background:var(--panel);overflow:auto;padding:16px 18px}
 #dc-views{position:absolute;left:10px;top:10px;z-index:800;box-shadow:var(--sh);background:var(--panel)}#dc-views button{padding:7px 12px;white-space:nowrap}
 /* a supplier's name, set the way its terms ask: this grey, plain weight, at least 12px, never broken over two lines */
@@ -305,8 +316,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .xchart{display:block;width:100%;height:auto;margin-top:6px}.xchart .g{stroke:#e6eaef;stroke-width:1}.xchart .ax{font:11px var(--font-b);fill:var(--muted)}.xchart .b{fill:#2b78d6}.xchart .b.hot{fill:#d9691a}.xchart .wh{stroke:#0d1b2e;stroke-width:1.4;opacity:.55}.xchart .ref{stroke:#0d1b2e;stroke-width:1.2;stroke-dasharray:5 4}
 .xchart .ln{fill:none;stroke-width:2.2;stroke-linejoin:round}.xchart .l0{stroke:#2b78d6}.xchart .l1{stroke:#d9691a}.xchart .l2{stroke:#0a7d1c}.xchart .l3{stroke:#8a96a6}.xchart .l4{stroke:#86509a}
 .xlg{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}.xlg i{display:inline-block;width:12px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}.xlg i.l0{background:#2b78d6}.xlg i.l1{background:#d9691a}.xlg i.l2{background:#0a7d1c}.xlg i.l3{background:#8a96a6}.xlg i.l4{background:#86509a}
-.job.soon{box-shadow:none;border-style:dashed;background:transparent}.job.soon:hover{transform:none;border-color:var(--line);box-shadow:none}.job.soon .ji,.job.soon b,.job.soon p{opacity:.72}.job.soon .go{color:var(--muted);font-size:11.5px;letter-spacing:.07em;text-transform:uppercase}
-.ask{margin-top:18px;max-width:720px}.ask label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:6px}.ask-row{display:flex;gap:8px}
+.ask-row,.ask-out{max-width:720px}.ask-row{display:flex;gap:8px}
 .ask-row input{flex:1;min-width:0;font:inherit;font-size:16px;padding:11px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}.ask-row input:focus{outline:2px solid var(--link);outline-offset:1px;border-color:var(--link)}
 .ask-row .btn{white-space:nowrap}.ask-eg{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;align-items:center}.ask-eg span{font-size:12.5px;color:var(--muted);font-weight:700}
 .ask-eg button{font:inherit;font-size:13px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;text-align:left}.ask-eg button:hover{border-color:var(--link);color:var(--link)}
@@ -314,7 +324,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .ask-how{font-size:12.5px;color:var(--muted);margin:9px 0 0}
 .asked{position:relative;margin:0 0 10px;padding:9px 34px 9px 12px;border-radius:10px;background:var(--panel2);border-left:3px solid var(--link);font-size:13.5px}.asked p{margin:0}.asked p span{font-weight:800;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-right:4px}
 .asked .und{color:var(--muted);margin-top:2px}.asked button{position:absolute;right:6px;top:6px;border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:6px;display:flex}.asked button:hover{background:var(--line)}
-@media(max-width:560px){.ask-row{flex-direction:column}.ask-row .btn{justify-content:center}}
+@media(max-width:560px){.heads .finding p{min-height:4.26em}.ask-row{flex-direction:column}.ask-row .btn{justify-content:center}}
 .xshare{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:6px}.xshare i{display:block;height:100%}
 @media print{body.noting>*:not(.note){display:none!important}body.noting{display:block;height:auto}.note{position:static;background:#fff;padding:0;overflow:visible}.note-bar{display:none}.note-page{box-shadow:none;max-width:none;padding:0}
   @page{margin:12mm}
@@ -333,11 +343,9 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 <nav class="rail" aria-label="Sections">
   <a href="#home" data-tab="home" data-icon="home"><span>Home</span></a>
   <a href="#plan" data-tab="decide" data-icon="decide"><span>Decide</span></a>
-  <a href="#explore" data-tab="explore" data-icon="explore"><span>Explore</span></a>
+  <a href="#explore" data-tab="explore" data-icon="explore"><span>City map</span></a>
   <a href="#vehicles" data-tab="city" data-icon="live"><span>City data</span></a>
-  <a href="#checks" data-tab="evidence" data-icon="evidence"><span>Evidence</span></a>
-  <span class="sp"></span>
-  <a href="#plan" class="hlp" data-tour data-icon="help"><span>Tour</span></a>
+  <a href="#checks" data-tab="evidence" data-icon="evidence"><span>How we know</span></a>
 </nav>
 <header class="top">
   <a class="brand" href="#home" aria-label="City Stack, home"><b>City Stack</b></a>
@@ -347,15 +355,15 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 </header>
 <main id="main">
   <section class="view on" id="v-home"><div class="home">
-    <div class="hero"><p class="eyebrow">Greater Mumbai · for transport and planning authorities</p><h1>What do you need to decide?</h1><p class="lede">Pick a question. You get one clear finding, the numbers behind it, and a plain statement of how far to trust it. Every figure traces back to a published source.</p><form class="ask" id="ask" role="search" autocomplete="off"><label for="ask-q">Or ask in your own words</label><div class="ask-row"><input type="search" id="ask-q" maxlength="160" placeholder="Where will water stand after 200 mm of rain?" enterkeyhint="go"><button class="btn pri" type="submit">Find the answer</button></div><div class="ask-eg" id="ask-eg"></div><div class="ask-out" id="ask-out" role="status" hidden></div><p class="ask-how">This box matches your words to one of the questions below and opens it with your settings. It does not write answers of its own.</p></form>
-      <div class="acts" style="margin-top:14px"><a class="btn" href="#plan">Start with a plan</a><a class="btn" href="#plan" data-tour>Take the one-minute tour</a></div></div>
-    <div id="jobs" class="jobgroups"></div>
-    <div class="how"><div><b><i>1</i>Pick the question</b>Decisions that come up in every transport, roads and monsoon review. Or type yours in the box above.</div><div><b><i>2</i>Set the plan or the place</b>Open a line, add buses, choose a storm or tap a site on the map. No training needed.</div><div><b><i>3</i>Take the finding</b>One sentence, the figures, the map and the limits, as a one-page note for the file.</div></div>
+    <div class="hero"><h1>What do you need to decide?</h1><p class="lede">Answers for Greater Mumbai's transport and planning authorities, with the numbers behind each one and how far to trust it. <a href="#plan" data-tour>Take the one-minute tour</a></p></div>
+    <section aria-labelledby="heads-h"><h2 id="heads-h">Findings to start with</h2><div class="heads" id="heads"></div></section>
+    <form class="ask" id="ask" role="search" autocomplete="off"><h2><label for="ask-q">Ask in your own words</label></h2><div class="ask-row"><input type="search" id="ask-q" maxlength="160" placeholder="Which junctions have the most road deaths?" enterkeyhint="go"><button class="btn pri" type="submit">Find the answer</button></div><div class="ask-eg" id="ask-eg"></div><div class="ask-out" id="ask-out" role="status" hidden></div><p class="ask-how">This box matches your words to one of the questions below and opens it with your settings. It does not write answers of its own.</p></form>
+    <section aria-labelledby="qs-h"><h2 id="qs-h">All <span id="qs-n"></span> questions</h2><p class="muted small">Answers that use sample data are marked, here and on their own screens.</p><div class="qs" id="qs"></div></section>
     <div class="trust" id="trust"></div>
     <div class="more">
-      <a href="#explore"><span data-icon="explore"></span><div><b>Explore the city</b><small>Wards, bus and rail service, population, live buses and air quality</small></div></a>
-      <a href="#vehicles"><span data-icon="live"></span><div><b>Vehicles and road safety</b><small>Registrations, crashes and highway gateways from the Ministry's data</small></div></a>
-      <a href="#checks"><span data-icon="evidence"></span><div><b>How we know</b><small>Every model, every check against published figures, every source</small></div></a>
+      <a href="#explore"><span data-icon="explore"></span><div><b>City map</b><small>Wards, bus and rail service, population, live buses and air quality</small></div></a>
+      <a href="#vehicles"><span data-icon="live"></span><div><b>City data</b><small>Vehicles, crashes and highway gateways from the Ministry's data, and live feeds</small></div></a>
+      <a href="#checks"><span data-icon="evidence"></span><div><b>How we know</b><small>What was checked and what failed, the models, and credits for the data</small></div></a>
     </div>
   </div></section>
   <section class="view" id="v-dec">
@@ -396,7 +404,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
     <div class="wrap subpane" data-group="city" data-sub="live" id="live"></div>
   </section>
   <section class="view" id="v-evid">
-    <nav class="subtabs" data-group="evidence" aria-label="Evidence"><a href="#checks" data-sub="checks">Checks</a><a href="#models" data-sub="models">Models</a><a href="#sources" data-sub="sources">Data</a></nav>
+    <nav class="subtabs" data-group="evidence" aria-label="How we know"><a href="#checks" data-sub="checks">Checks</a><a href="#models" data-sub="models">Models</a><a href="#sources" data-sub="sources">Data</a></nav>
     <div class="wrap subpane" data-group="evidence" data-sub="checks" id="checks"></div>
     <div class="wrap subpane" data-group="evidence" data-sub="models" id="models"></div>
     <div class="wrap subpane" data-group="evidence" data-sub="sources" id="sources"></div>

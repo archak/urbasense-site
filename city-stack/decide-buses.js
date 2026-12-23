@@ -2,7 +2,9 @@
 Decide.register({
   id: 'buses', group: 'transit', icon: 'buses', short: 'Bus speeds',
   title: 'How fast are the buses really running?',
-  blurb: 'Speed measured from live bus positions, by time of day, by ward and by route. Shows where bus lanes or signal priority would pay most.',
+  blurb: 'Speeds measured from live bus positions, by time of day, ward and route.',
+  lead: { file: 'busspeed', say(k, B) { const slow = (B.slots || []).slice().sort((a, b) => a.kmh - b.kmh)[0];
+    return [`From ${k.esc(B.from)} to ${k.esc(B.to)} on ${k.esc(B.day.split(' ').slice(1, 3).join(' '))}, buses averaged <b>${B.city.kmh} km/h</b>, stops included${slow && B.slots.length > 2 ? `, and ${slow.kmh} km/h in the slowest half hour` : ''}.`, k.gradeOf(B)]; } },
   async run(k) {
     const { esc, nfi, pct, state: st } = k;
     const B = st.live || await k.load('busspeed');
@@ -41,7 +43,7 @@ Decide.register({
       basis: more.basis || `Positions of ${nfi(B.buses)} buses collected from the open live feed on ${B.day} between ${B.from} and ${B.to} (${nfi(B.fixes)} positions). A speed reading comes from two successive positions of one bus. Buses waiting at a terminus are left out.`,
       limits: 'One day of readings from an unofficial feed. Speeds are running speeds including stops, not timetable speeds. Wards and routes with few readings are not shown. The feed carries BEST and neighbouring operators; only readings inside Greater Mumbai are counted.' };
     k.out(k.finding(f) + k.tiles(kp) + body + k.basis(B.prov) + (more.html || '') + checks + k.rel(grade, why) + k.actions(), k.plain(f), note);
-    k.example(`Measured on ${esc(B.day.split(' ').slice(1, 3).join(' '))}: buses averaged <b>${C.kmh} km/h</b>, stops included${worst && slots.length > 2 ? `, and ${worst.kmh} km/h in the slowest half hour` : ''}.`);
+    k.lead(B);
     k.paint({ title: 'Measured bus speed, km/h, ' + B.from + ' to ' + B.to, breaks: [0, 8, 11, 14, 18], none: true,
       labels: ['Too few readings', 'Under 8', '8 to 11', '11 to 14', '14 to 18', '18 and over'], cols: [k.NONE, '#93400a', '#d9691a', '#f5a55b', '#bcd9f6', '#3f8fe8'],
       val: i => B.zones[i][0] == null ? -1 : B.zones[i][0],

@@ -5,7 +5,9 @@
 Decide.register({
   id: 'safety', group: 'roads', icon: 'safety', short: 'Road safety', metro: false,
   title: 'Where should road-safety work start?',
-  blurb: 'The corridors and junctions with most road deaths, from the Traffic Police report, and every stretch of main road screened against the Ministry\'s black-spot definition.',
+  blurb: 'The corridors and junctions with most road deaths, and a check of every stretch of main road.',
+  lead: { file: 'safety', say(k, S) { const P = S.published, n = P.junctions.filter(j => j.meets).length;
+    return [`<b>${k.nfi(P.deaths)} people</b> were killed on the city's roads from ${P.years[0]} to ${P.years[P.years.length - 1]}${n ? `, and ${n} junction${n > 1 ? 's' : ''} had ${S.rule.deaths} or more deaths${n > 1 ? ' each' : ''}` : ''}.`, k.gradeOf(P)]; } },
   async run(k) {
     const { esc, nfi, pct, state: st, L } = k;
     const S = await k.load('safety'); if (!k.alive()) return;
@@ -60,7 +62,7 @@ Decide.register({
       rows('#sf-j', i => { st.j = st.j === i ? null : i; k.rerender(); });
       const ba = k.$('#sf-all'); if (ba) ba.onclick = () => { st.all = !st.all; if (!st.all && st.j >= 8) st.j = null; k.rerender(); };
       const bc = k.$('#sf-clr'); if (bc) bc.onclick = () => { st.j = null; k.rerender(); };
-      k.example(`<b>${nfi(P.deaths)} people</b> were killed on the city's roads from ${yrs}. ${big.length} junctions had ${S.rule.deaths} or more deaths each.`);
+      k.lead(S);
 
       P.corridors.forEach(c => { if (!c.lines.length) return; road(c.lines, RAMP[cls(c.per_km, [1, 2, 3])], ph ? 3 : 4);
         L.polyline(c.lines, { renderer: k.svg, color: '#000000', weight: 14, opacity: 0 }).bindTooltip(`<b>${esc(c.name)}</b><br>${c.deaths} deaths in ${yrs} · ${f1(c.per_km)} per km`, tipOpt).addTo(k.layer); });

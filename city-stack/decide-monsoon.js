@@ -3,7 +3,9 @@
 Decide.register({
   id: 'monsoon', group: 'monsoon', icon: 'monsoon', short: 'Heavy rain', metro: false,
   title: 'If it rains this hard, where does the water stand?',
-  blurb: 'Pick a day\'s rain and the tide. See who and what would stand in water: people, stations, bus stops and main roads, ward by ward.',
+  blurb: 'Pick the rain and the tide. See the people, stations and roads in standing water, ward by ward.',
+  lead: { file: 'flood', pub: true, say(k, F) { const m = F.cases.find(c => c.id === F.main_case) || F.cases[0];
+    return [`${m.rain_mm} mm of rain in a day at ${m.tide} tide would leave ${Math.round(F.depths_m[0] * 100)} cm of water or more where <b>${k.people(m.ind.people_015)} people</b> live.`, k.gradeOf(F)]; } },
   async run(k) {
     const { esc, nfi, pct, people, L, Z, state: st } = k;
     const F = await k.pub('flood'); let G = null; try { G = await k.pub('flood_grid'); } catch (e) { G = null; }
@@ -68,7 +70,7 @@ Decide.register({
       basis: more.basis || (tideOnly ? `Land lower than a ${T.level_m_cd} m tide and open to the sea, on a 30 m terrain model of Greater Mumbai.` : `${C.name}, with the same rain over the whole city, on a 30 m terrain model of Greater Mumbai.`) + ' People are from Census 2011 placed on a 100 m grid. Stations, bus stops and main roads are from open maps and timetables.',
       limits: F.limits.join(' ') };
     k.out(k.finding(f) + k.tiles(kp) + bars + week + past + known + k.basis(provs) + (more.html || '') + k.checks(full ? full.checks : F.checks, 'Checks on this answer') + k.rel(grade, why) + k.actions(), k.plain(f), note);
-    k.example(`${main.rain_mm} mm of rain in a day at high tide would leave ${d0} cm of water or more where <b>${people(main.ind.people_015)} people</b> live.`);
+    k.lead(F);
 
     // the map: water in depth bands where the build carries the layer, people by electoral ward otherwise
     const layer = G ? (tideOnly ? G.tide.data : G.depth[C.id]) : null, view = layer && st.view !== 'people' ? 'depth' : 'people';

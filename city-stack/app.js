@@ -449,7 +449,7 @@ async function liveBuses() {
     tile('t-bus', `<div class="big num">${nfi(b.ent.length)}</div><p class="small">buses reporting a position. ${nfi(b.matched)} are matched to a timetabled trip.</p>
       <dl class="kv" style="margin-top:8px"><dt>Calibrated timetable expects in service now</dt><dd>${exp == null ? 'outside 04:00 to 24:00' : nfi(exp) + ' BEST'}</dd><dt>Median delay against timetable</dt><dd>${med == null ? 'n/a' : (med >= 0 ? '+' : '') + (med / 60).toFixed(1) + ' min'}</dd><dt>More than 5 minutes late</dt><dd>${late == null ? 'n/a' : pct(late)}</dd><dt>Newest position</dt><dd>${age < 5 ? 'just now' : age < 120 ? age + ' s ago' : Math.round(age / 60) + ' min ago'}</dd></dl>
       ${exp ? `<p class="small muted" style="margin-top:8px">${b.ent.length < exp * 0.6 ? 'Fewer buses report than the calibrated timetable expects. Either trackers are missing or service is thinner than the fleet figures imply.' : 'Reporting buses are in line with the calibrated timetable.'}</p>` : ''}
-      <div class="src-line">reclaim.city GTFS-Realtime, fetched ${now()}. Tick Live buses on the Explore tab to see them.</div>`);
+      <div class="src-line">reclaim.city GTFS-Realtime, fetched ${now()}. Tick Live buses on the City map to see them.</div>`);
   } catch (e) { tileErr('t-bus', e, 'The bus feed'); }
   clearInterval(busTimer); busTimer = setInterval(() => { if (document.hidden) return; if (S.tab === 'live') liveBuses(); else if ($('#l-live').checked) fetchBuses().then(drawLiveBuses).catch(() => {}); }, 30000);
 }
@@ -531,10 +531,11 @@ function route() {
   if (h === 'city' || h === 'evidence') setSub(h, sub || SUBS[h]);
   if (h === 'evidence' && SHOWN[SUBS.evidence]) SHOWN[SUBS.evidence]();
   if (h === 'explore' && map) setTimeout(() => { map.invalidateSize(); if (!route.fit) { route.fit = 1; map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { padding: [10, 10], animate: false }); } }, 30);
+  if (h === 'home' && window.Decide) window.Decide.leads();
   if (h === 'decide' && window.Decide) window.Decide.show(task);
   if (S.tab === 'live' && S.live) liveAll();
 }
-// What the engine's own pages may use when it adds them. A page replaces one of the three Evidence pages or adds a tab.
+// What the engine's own pages may use when it adds them. A page replaces one of the three pages under How we know, or adds a tab.
 // the sign-in box: a name and a password, checked by the engine. The page keeps only the session it gets back, for this tab.
 function signInBox() {
   let d = $('#signin');

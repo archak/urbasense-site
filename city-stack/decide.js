@@ -1,6 +1,6 @@
 /* Decisions: five questions an authority asks, each answered with one finding, the numbers behind it and how far to trust it.
    Bus fleet and speed changes switch between full timetable runs made in the pipeline. New metro lines are added with a
-   sketch model whose two parameters were calibrated against full runs (see Evidence). */
+   sketch model whose two parameters were calibrated against full runs (see How we know). */
 window.Decide = (() => {
 'use strict';
 const { $, $$, esc, nfi, pct, people, hav, icon } = CS;
@@ -62,26 +62,30 @@ const activeLines = () => { const L = planned().filter(l => ST.on.has(l.id)); if
 const delta = (a, b, fmt, goodUp = true) => { if (fmt(a) === fmt(b)) return `<b class="num">${fmt(b)}</b>`; const good = goodUp ? b > a : b < a; return `<span class="was num">${fmt(a)}</span><span class="arr" aria-hidden="true">→</span><b class="num ${good ? 'up' : 'down'}">${fmt(b)}</b>`; };
 const tiles = list => `<div class="kpis">${list.map(t => `<div class="kpi"><div class="k">${t[0]}</div><div class="v">${t[1]}</div></div>`).join('')}</div>`;
 const REL = { high: ['High', 3, 'Use the figures as they stand.'], good: ['Good', 2, 'Read travel times to the nearest five minutes.'], ind: ['Indicative', 1, 'Use it to compare options, not as a forecast.'], demo: ['Demonstration only', 0, 'The method is the real one. The inputs are sample data, so do not act on these numbers until the real source is connected.'] };
-const rel = (lv, why, use) => `<div class="rel rel-${lv}" id="dc-rel"><div class="rel-h"><span class="dots" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= REL[lv][1] ? 'on' : ''}"></i>`).join('')}</span><b>Reliability: ${REL[lv][0]}</b></div><p>${why} ${use != null && lv !== 'demo' ? use : REL[lv][2]}</p></div>`;
+const dots = lv => `<span class="dots" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= REL[lv][1] ? 'on' : ''}"></i>`).join('')}</span>`;
+const rel = (lv, why, use) => `<div class="rel rel-${lv}" id="dc-rel"><div class="rel-h">${dots(lv)}<b>Reliability: ${REL[lv][0]}</b></div><p>${why} ${use != null && lv !== 'demo' ? use : REL[lv][2]}</p></div>`;
 let FIND = '';
 const finding = html => { FIND = `<div class="finding" id="dc-finding"><span class="tag">Finding</span><p>${html}</p></div>`; return ''; };
 const actions = () => `<div class="acts"><button class="btn pri" id="dc-note">${icon('note', 16)} Note for the file</button><a class="btn" href="#checks">${icon('evidence', 16)} See the checks</a></div>`;
 const bars = (rows, max, unit) => `<div class="hbars">${rows.map(r => `<div class="hb"><span class="n">${esc(r[0])}</span><span class="tr"><i style="width:${Math.max(2, Math.min(100, r[1] / max * 100))}%"></i></span><span class="num v">${r[2] || nfi(r[1])}${unit || ''}</span></div>`).join('')}</div>`;
-function out(html, strip, note) { $('#dc-find').innerHTML = FIND; FIND = ''; $('#dc-out').innerHTML = html; $('#dc-strip').innerHTML = strip ? `<b>Finding.</b> ${strip}` : ''; $('#dc-strip').hidden = !strip; ST.note = note; const b = $('#dc-note'); if (b) b.onclick = openNote; }
+function out(html, strip, note) { const f = FIND; FIND = ''; $('#dc-find').innerHTML = f; $('#dc-out').innerHTML = html; $('#dc-strip').innerHTML = strip ? `<p>${f ? '<b>Finding.</b> ' : ''}${strip}</p>` : ''; $('#dc-strip').hidden = !strip; ST.note = note; const b = $('#dc-note'); if (b) b.onclick = openNote; }
 const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/→/g, ' to ').replace(/\s+/g, ' ').trim(); };
 
 // ---------------------------------------------------------------- 1. test a plan
 const PRESETS = [['today', 'Today'], ['metro', 'Finish the lines under construction'], ['fleet', 'BEST reaches 10,000 buses'], ['lanes', 'Bus lanes citywide'], ['air', 'Airport to airport metro'], ['all', 'All of it']];
+// what each of them sets: the lines opened, the bus fleet, the bus speed and, for the airport, where trips are measured to
+const plans = () => ({ today: [[], 0, 0], metro: [building().map(l => l.id), 0, 0], fleet: [[], 2, 0], lanes: [[], 0, 2], air: [['P8'], 0, 0, 'NMIA'], all: [planned().map(l => l.id), 2, 2] });
 function preset(p) {
-  if (p !== 'all') { ST.on.clear(); ST.fleet = 0; ST.speed = 0; ST.custom.stations = []; ST.drawing = false; ST.hub = 'BKC'; }
-  if (p === 'metro') ST.on = new Set(building().map(l => l.id)); if (p === 'fleet') ST.fleet = 2; if (p === 'lanes') ST.speed = 2; if (p === 'air') { ST.on.add('P8'); ST.hub = 'NMIA'; }
-  if (p === 'all') { ST.on = new Set(planned().map(l => l.id)); ST.fleet = 2; ST.speed = 2; }
+  const [on, fleet, speed, hub] = plans()[p]; ST.on = new Set(on); ST.fleet = fleet; ST.speed = speed;
+  if (p !== 'all') { ST.custom.stations = []; ST.drawing = false; ST.hub = hub || 'BKC'; }
 }
+// which one is on now, so a plan that is already set can be seen to be set
+const isPreset = p => { const [on, fleet, speed, hub] = plans()[p]; return !ST.custom.stations.length && ST.fleet === fleet && ST.speed === speed && ST.on.size === on.length && on.every(id => ST.on.has(id)) && (!hub || ST.hub === hub); };
 const isToday = () => ST.fleet === 0 && ST.speed === 0 && !activeLines().length;
 function planInputs() {
   const draw = !!(EXT.plan && EXT.plan.work), fl = [0, 1, 2].map(i => S.combos[i * 3].f), sp = [0, 1, 2].map(i => S.combos[i].v), tag = { building: 'Under construction', proposed: 'Proposed' }, n = ST.custom.stations.length;
   $('#dc-in').innerHTML = `
-    <div class="fld"><div class="lbl">Start from a common question</div><div class="chips scroll" id="dc-pre">${PRESETS.map(p => `<button class="chip" data-p="${p[0]}">${p[1]}</button>`).join('')}</div></div>
+    <div class="fld"><div class="lbl">Start from a common question</div><div class="chips scroll" id="dc-pre">${PRESETS.map(p => `<button class="chip" data-p="${p[0]}" aria-pressed="${isPreset(p[0])}">${p[1]}</button>`).join('')}</div></div>
     <details class="fold" ${ST.planOpen === false ? '' : 'open'} id="dc-fold"><summary>Or build the plan yourself</summary>
     <div class="fld"><div class="lbl">Metro lines to open</div><div class="sc-lines">${planned().map(l => `<button class="sc-line" data-l="${l.id}" aria-pressed="${ST.on.has(l.id)}"><i style="background:${l.color}"></i><span><b>${esc(l.short)}</b><small>${esc(l.name.replace(/^[^,]+,\s*/, ''))} · ${tag[l.status]}</small></span></button>`).join('')}</div></div>
     ${draw ? `<div class="fld"><div class="lbl">A line of your own</div><div class="chips"><button class="btn${ST.drawing ? ' pri' : ''}" id="dc-draw">${icon('pen', 15)} ${ST.drawing ? 'Finish drawing' : n ? 'Add more stops' : 'Draw on the map'}</button>${n ? `<button class="btn" id="dc-undo">Undo</button><button class="btn" id="dc-wipe">Remove</button>` : ''}</div>
@@ -106,7 +110,7 @@ async function plan() {
   const R = custom ? await EXT.plan.work({ Z, pop, tot, P, hav, wardName, lines, ci, hub: ST.hub }) : answer((await part(maskOf(lines))).c[ci], ST.hub);
   if (tk !== RUN) return; ST.R = R;
   const d45 = R.in45_1 - R.in45_0, who = cap(planDescribe()), today = isToday(), hub = esc(hubName());
-  const f = today ? `This is the network as it runs today. An average resident reaches the ${hub} area in ${nfi(R.hubT1)} minutes by public transport in the morning peak. Choose a change above.`
+  const f = today ? `This is the network as it runs today. An average resident reaches the ${hub} area in ${nfi(R.hubT1)} minutes by public transport in the morning peak. Choose a change below.`
     : d45 < 5000 && Math.round(R.hubT0) === Math.round(R.hubT1) ? `<b>${who}</b> would change little for trips to ${hub}. The average stays near ${nfi(R.hubT1)} minutes.`
     : d45 < 5000 ? `<b>${who}</b> would cut the average trip to ${hub} from ${nfi(R.hubT0)} to ${nfi(R.hubT1)} minutes. It brings no one new within 45 minutes.`
     : `<b>${who}</b> would bring <b>${people(d45)} more residents</b> within 45 minutes of ${hub} and cut the average trip there from ${nfi(R.hubT0)} to ${nfi(R.hubT1)} minutes.`;
@@ -214,7 +218,7 @@ function initMap() {
   map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { padding: [10, 10] }); baseL = CS.addBase(map);
   D.ewards.geom.forEach((g, i) => { const l = L.polygon(g.map(poly => poly.map(ring => ring.map(p => [p[1], p[0]]))), { renderer: canvas, weight: 0.5, color: '#ffffff', fillOpacity: 0.8 });
     l.on('mouseover', () => { hover = i; }); l.on('mouseout', () => { if (hover === i) hover = null; });
-    l.on('click', ev => { if (ST.drawing) return; if (HOOK.zone) { HOOK.zone(i, ev.latlng); return; } if (ST.task === 'site' || ST.task === 'gaps') { ST.sel = i; render(); if (ST.task === 'site' && window.matchMedia('(max-width:820px)').matches) $('#dc-out').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+    l.on('click', ev => { if (ST.drawing) return; if (HOOK.zone) { HOOK.zone(i, ev.latlng); return; } if (ST.task === 'site' || ST.task === 'gaps') { ST.sel = i; render(); } });
     l.addTo(map); zones.push(l); });
   map.on('click', e => { if (HOOK.map && !ST.drawing) { HOOK.map(e.latlng); return; } if (!ST.drawing || ST.task !== 'plan') return; ST.custom.stations.push([+e.latlng.lat.toFixed(5), +e.latlng.lng.toFixed(5)]); render(); });
   map.on('mousemove', e => { if (hover == null || !tipText || !zonesShown) { map.closeTooltip(tip); return; } tip.setLatLng(e.latlng).setContent(tipText(hover)); if (!map.hasLayer(tip)) map.openTooltip(tip); });
@@ -277,7 +281,7 @@ function kitFor(t, token) {
     fit: (bounds, key, opt) => { if (!alive() || !map || viewKey === key) return; viewKey = key; lastFit = [bounds, Object.assign({ padding: [30, 30], animate: false }, opt || {})]; map.fitBounds(lastFit[0], lastFit[1]); },
     stage: html => alive() ? stage(html) : null, views: (list, cur, cb) => { if (alive()) views(list, cur, cb); },
     onZone: fn => { if (alive()) HOOK.zone = fn; }, onMap: fn => { if (alive()) HOOK.map = fn; }, onLeave: fn => { if (alive()) HOOK.leave = fn; },
-    example: text => { EG[t.id] = text; const e = $(`[data-eg="${t.id}"]`); if (e) { e.innerHTML = text; e.hidden = false; } } };
+    lead: d => say(t, d) };
 }
 function runExtra(t) {
   const token = RUN; $('#dc-in').innerHTML = ''; $('#dc-find').innerHTML = ''; $('#dc-out').innerHTML = '<p class="hint">Working it out.</p>'; $('#dc-strip').hidden = true; drawLines([]);
@@ -308,14 +312,18 @@ addEventListener('beforeprint', fitNote); addEventListener('afterprint', unfitNo
 function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.finding}\n` + (N.sample ? `\nSample data. ${N.sample}\n` : ''); if (N.rows) t += '\n' + N.rows.map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; if (N.table) t += '\n' + [N.table[0]].concat(N.table[1]).map(r => r.join(' | ')).join('\n') + '\n'; if (N.list && N.list[1].length) t += `\n${N.list[0]}\n` + N.list[1].map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; return t + `\nHow far to trust it. ${N.rel}\n\nSource: City Stack, Greater Mumbai.`; }
 
 // ---------------------------------------------------------------- tour
-const TOUR = [['#dc-switch', 'Start with the decision', 'The questions an authority asks, in groups. Pick the one in front of you.'], ['#dc-in', 'Set it up', 'Choose a plan, a place or a destination. Nothing here needs training.'], ['#dc-finding', 'Read the finding', 'One sentence you can repeat in a meeting, with the numbers under it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
+const TOUR = [['#dc-switch', 'Start with the question', 'Every question is here, in groups. Pick the one in front of you.'], ['#dc-finding', 'Read the finding', 'It comes first on every screen: the answer in a sentence or two you can repeat in a meeting.'], ['#dc-in', 'Change the settings', 'Choose a plan, a place or a destination. The finding, the figures and the map change with it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
 function tour(i = 0) {
   const T = $('#tour'); if (i >= TOUR.length) { T.hidden = true; return; } if (location.hash.slice(1) !== ST.task) { location.hash = '#' + ST.task; }
-  const [sel, h, p] = TOUR[i], el = $(sel); if (!el) return tour(i + 1); el.scrollIntoView({ block: 'center' });
+  const [sel, h, p] = TOUR[i], el = $(sel); if (!el) return tour(i + 1); el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.6 ? 'start' : 'center' });
+  // the map on a phone, and the list of questions on a wide screen, stay at the top: bring a part that slid under them back
+  const ph = getComputedStyle($('#dc-mapbox')).position === 'sticky', over = i < 2 ? 0 : $(ph ? '#dc-mapbox' : '#dc-switch').getBoundingClientRect().bottom + 12 - el.getBoundingClientRect().top; if (over > 0) $(ph ? '#main' : '#dc-panel').scrollTop -= over;
   setTimeout(() => { const r = el.getBoundingClientRect(), W = innerWidth, Hh = innerHeight, sp = $('#tour-spot'), card = $('#tour-card'); T.hidden = false;
-    sp.style.cssText = `left:${Math.max(4, r.left - 6)}px;top:${Math.max(4, r.top - 6)}px;width:${Math.min(W - 8, r.width + 12)}px;height:${Math.min(Hh - 8, r.height + 12)}px`;
+    const top = Math.max(4, r.top - 6); sp.style.cssText = `left:${Math.max(4, r.left - 6)}px;top:${top}px;width:${Math.min(W - 8, r.width + 12)}px;height:${Math.min(Hh - 4, r.bottom + 6) - top}px`;
     card.innerHTML = `<small>${i + 1} of ${TOUR.length}</small><h3>${h}</h3><p>${p}</p><div class="acts"><button class="btn" id="tour-x">Close</button><button class="btn pri" id="tour-n">${i === TOUR.length - 1 ? 'Done' : 'Next'}</button></div>`;
-    card.style.cssText = `left:${Math.max(10, Math.min(W - 320, r.left))}px;` + (r.bottom + 190 < Hh ? `top:${r.bottom + 14}px` : r.top - 190 > 0 ? `top:${r.top - 184}px` : 'bottom:12px');
+    // below what it points at, else beside it, else above it, else at the foot of the window
+    const ch = card.offsetHeight + 20, below = r.bottom + ch < Hh, beside = !below && r.right + 330 < W, above = r.top - ch > 0;
+    card.style.cssText = `left:${beside ? r.right + 20 : Math.max(10, Math.min(W - 320, r.left))}px;` + (below ? `top:${r.bottom + 14}px` : beside ? `top:${Math.max(12, Math.min(Hh - ch, r.top - 6))}px` : above ? `top:${r.top - ch + 4}px` : 'bottom:12px');
     $('#tour-x').onclick = () => { T.hidden = true; }; $('#tour-n').onclick = () => tour(i + 1); }, 220);
 }
 
@@ -324,7 +332,10 @@ function render() {
   let t = taskOf(ST.task); if (!t) { ST.task = 'plan'; t = taskOf('plan'); }
   const groups = GROUPS.filter(g => ALL().some(x => x.group === g[0])), first = g => ALL().find(x => x.group === g).id;
   $('#dc-switch').innerHTML = (groups.length > 1 ? `<div class="dc-groups">${groups.map(g => `<a href="#${first(g[0])}" class="${g[0] === t.group ? 'on' : ''}">${g[1]}</a>`).join('')}</div>` : '') +
-    `<div class="dc-tasks">${ALL().filter(x => x.group === t.group).map(x => `<a href="#${x.id}" class="${x.id === ST.task ? 'on' : ''}" ${x.id === ST.task ? 'aria-current="true"' : ''}>${icon(x.icon || x.id, 17)}<span>${x.short}</span></a>`).join('')}</div>`;
+    `<div class="dc-tasks">${ALL().filter(x => x.group === t.group).map(x => `<a href="#${x.id}" class="${x.id === ST.task ? 'on' : ''}" ${x.id === ST.task ? 'aria-current="true"' : ''}>${icon(x.icon || x.id, 17)}<span>${x.short}</span></a>`).join('')}</div>` +
+    // a phone shows one row in place of the two above: the group you are in, and every question behind one tap
+    `<details class="dc-pick"><summary><span>${(groups.find(g => g[0] === t.group) || ['', ''])[1]}</span><b>Change question</b></summary>${groups.map(g => `<h3>${g[1]}</h3>${ALL().filter(x => x.group === g[0]).map(x => `<a href="#${x.id}"${x.id === ST.task ? ' class="on" aria-current="true"' : ''}>${icon(x.icon || x.id, 18)}<span>${x.title}</span></a>`).join('')}`).join('')}</details>`;
+  $$('#dc-switch .dc-pick a').forEach(a => a.onclick = () => { $('#dc-switch .dc-pick').open = false; });
   if (ST.asked && ST.asked.id !== ST.task) ST.asked = null; const A = ST.asked;
   $('#dc-q').innerHTML = (A ? `<div class="asked"><p><span>You asked</span> “${esc(A.q)}”</p><p class="und">This is the nearest question on this page${A.say ? `, set to ${esc(A.say)}` : ''}.${A.others && A.others.length ? ' Or: ' + A.others.map(o => `<a href="#${o.id}">${esc(o.title)}</a>`).join(' · ') : ''}</p><button id="asked-x" aria-label="Hide this">${icon('x', 15)}</button></div>` : '') + `<h2>${t.title}</h2>`;
   if (A) $('#asked-x').onclick = () => { ST.asked = null; const b = $('#dc-q .asked'); if (b) b.remove(); };
@@ -335,19 +346,47 @@ function render() {
   FIND = '';
   if (t.run) runExtra(t);
   else { cityView(); const tk = RUN, fail = e => { if (tk !== RUN) return; $('#dc-find').innerHTML = ''; $('#dc-out').innerHTML = `<p style="color:var(--bad)">This answer could not be worked out (${esc(e.message)}).</p>`; console.error(e); }; try { Promise.resolve(({ plan, rank, site, gaps, metro })[ST.task]()).catch(fail); } catch (e) { fail(e); } }
-  const cur = $('#dc-switch .dc-tasks a.on'); if (cur && cur.scrollIntoView && window.matchMedia('(max-width:820px)').matches) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+// ---------------------------------------------------------------- home
+// What Home says about a question: its finding and how far to trust it. The built-in questions take theirs from data the
+// page has already read. A question in another file names the data file and the words, lead: { file, say(k, data) }, where
+// say() returns [finding, grade], the ones its own screen opens with. Home reads those files the first time it is shown.
+const HEAD = ['safety', 'monsoon', 'buses', 'rank', 'gaps', 'metro', 'plan'], MISSING = new Set(), READ = new Set();
+// Home opens with the first four of these that are in this build and do not rest on sample data
+const heads = () => HEAD.filter(id => taskOf(id) && !MISSING.has(id) && (EG[id] || {}).grade !== 'demo').slice(0, 4);
+// a number stays on the line with its unit
+const tie = s => s.replace(/(\d) (km\/h|cm|mm|min|minutes|s|lakh|crore)\b/g, '$1\u00a0$2').replace(/min (\d\d)/g, 'min\u00a0$1');
+function say(t, d) {
+  if (!t.lead) return; let r = null; try { r = t.lead.say({ esc, nfi, pct, people, Z, pop, tot, gradeOf }, d); } catch (e) { console.error(e); }
+  if (r) { EG[t.id] = { text: tie(r[0]), grade: r[1] }; MISSING.delete(t.id); } else if (!EG[t.id]) MISSING.add(t.id);
+  drawHome();
+}
+function leads() { if (!S) return; EXTRA.filter(t => t.lead && !EG[t.id] && !READ.has(t.id)).forEach(t => { READ.add(t.id); (t.lead.pub ? CS.pub : H.load)(t.lead.file).then(d => say(t, d)).catch(e => { console.error(e); MISSING.add(t.id); drawHome(); }); }); }
+// the parts of Home that fill in as findings arrive; what has not changed is left alone, so a reader's focus stays put
+const put = (e, html) => { if (e && e._html !== html) { e.innerHTML = html; e._html = html; } };
+function drawHome() {
+  const top = heads(), box = $('#heads'); if (!box) return;
+  if (box.dataset.ids !== top.join()) { box.dataset.ids = top.join(); box.innerHTML = top.map(id => `<a class="finding" href="#${id}" data-head="${id}"><p></p><span class="to"><span class="q">${taskOf(id).title} ${icon('arrow', 15)}</span><span class="r"></span></span></a>`).join(''); }
+  top.forEach(id => { const c = $(`[data-head="${id}"]`), e = EG[id]; put($('p', c), e ? e.text : '<span class="muted">Working it out.</span>'); put($('.r', c), e ? `<span class="rel-${e.grade}">${dots(e.grade)}</span> Reliability: ${REL[e.grade][0]}` : ''); });
+  // a question already answered above says what its screen shows; the others give their finding
+  ALL().forEach(t => { const e = !top.includes(t.id) && EG[t.id]; put($(`[data-line="${t.id}"]`), e ? e.text + (e.grade === 'demo' ? ' <span class="pill warn">Sample data</span>' : '') : t.blurb); });
 }
 function home() {
   const order = Z.map((z, i) => i).sort((a, b) => Z[b].gap - Z[a].gap).slice(0, 20), res = order.reduce((s, i) => s + Z[i].pop, 0);
-  const Rm = ANS.metro.h.BKC, rk = planned().map(l => ({ l, R: { save10: ANS.rank.h.BKC[l.id].s10 } })).sort((a, b) => b.R.save10 - a.R.save10)[0];
-  part(maskOf(building())).then(F => { EG.plan = `Finishing the lines under construction brings ${people(F.c[0].h.BKC.in45 - ANS.base.h.BKC.in45)} more residents within 45 minutes of BKC.`; const e = $('[data-eg="plan"]'); if (e) { e.innerHTML = EG.plan; e.hidden = false; } }).catch(e => console.error(e));
-  const eg = { rank: `${rk.l.short} helps most: ${people(rk.R.save10)} residents save 10 minutes or more to BKC.`, site: `Every part of the city graded A to E on four tests, today and after committed lines.`, gaps: `${people(res)} residents live in the 20 areas where service lags density most.`, metro: `The open lines put ${people(Rm.in45_1 - Rm.in45_0)} more residents within 45 minutes of BKC.` };
-  Object.assign(EG, eg, Object.fromEntries(Object.entries(EG).filter(([k]) => !(k in eg))));
-  const soon = SOON.filter(x => !taskOf(x.id)), groups = GROUPS.filter(g => ALL().some(x => x.group === g[0]) || soon.some(x => x.group === g[0]));
-  const later = g => soon.filter(x => x.group === g).map(t => `<div class="job soon"><span class="ji">${icon(t.icon, 22)}</span><b>${t.title}</b><p>${t.blurb}</p><span class="go">Coming soon</span></div>`).join('');
-  $('#jobs').innerHTML = groups.map(g => `${groups.length > 1 ? `<h3 class="jobs-h">${g[1]}</h3>` : ''}<div class="jobs">${ALL().filter(x => x.group === g[0]).map(t => `<a class="job" href="#${t.id}"><span class="ji">${icon(t.icon || t.id, 22)}</span><b>${t.title}</b><p>${t.blurb}</p><span class="eg" data-eg="${t.id}"${EG[t.id] ? '' : ' hidden'}>${EG[t.id] || ''}</span><span class="go">Open ${icon('arrow', 16)}</span></a>`).join('')}${later(g[0])}</div>`).join('');
-  const c = D.summary.city;
-  $('#trust').innerHTML = [[people(D.summary.pop), 'residents covered, Census 2011'], [nfi(D.summary.csa.connections), 'timetabled connections in the morning peak'], [String(S.nz), 'zones with door-to-door travel times'], [pct(ANS.rel.within5), 'of test trips within 5 minutes on held-out metro lines']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+  const Rm = ANS.metro.h.BKC, rk = planned().map(l => ({ l, save: ANS.rank.h.BKC[l.id].s10 })).sort((a, b) => b.save - a.save)[0];
+  const built = (id, text) => { EG[id] = { text: tie(text), grade: 'good' }; };
+  built('rank', `Of the planned metro lines, ${esc(rk.l.short)} does most on its own: <b>${people(rk.save)} residents</b> would save 10 minutes or more to BKC.`);
+  built('gaps', `<b>${people(res)} residents</b> live in the 20 areas where service lags density most.`);
+  built('metro', `The open lines put <b>${people(Rm.in45_1 - Rm.in45_0)} more residents</b> within 45 minutes of BKC.`);
+  if (!EG.plan) part(maskOf(building())).then(F => { built('plan', `Finishing the lines under construction brings <b>${people(F.c[0].h.BKC.in45 - ANS.base.h.BKC.in45)} more residents</b> within 45 minutes of BKC.`); drawHome(); }).catch(e => console.error(e));
+  // every question, in its groups, set in two columns of about the same length
+  const soon = SOON.filter(x => !taskOf(x.id)), rows = GROUPS.map(g => [g[1], ALL().filter(x => x.group === g[0]), soon.filter(x => x.group === g[0])]).filter(g => g[1].length + g[2].length);
+  const len = l => l.reduce((n, g) => n + g[1].length + g[2].length, 0); let cut = rows.length;
+  for (let i = 1; i < rows.length; i++) if (Math.max(len(rows.slice(0, i)), len(rows.slice(i))) < Math.max(len(rows.slice(0, cut)), len(rows.slice(cut)))) cut = i;
+  const group = g => `<div class="qg"><h3>${g[0]}</h3>${g[1].map(t => `<a href="#${t.id}"><span class="ji">${icon(t.icon || t.id, 20)}</span><span><b>${t.title}</b><span class="ln" data-line="${t.id}"></span></span>${icon('arrow', 16)}</a>`).join('')}${g[2].map(t => `<div class="soon"><span class="ji">${icon(t.icon, 20)}</span><span><b>${t.title}</b><span class="ln">${t.blurb} <span class="pill pending">Coming soon</span></span></span></div>`).join('')}</div>`;
+  $('#qs-n').textContent = ALL().length; $('#qs').innerHTML = [rows.slice(0, cut), rows.slice(cut)].filter(c => c.length).map(c => `<div>${c.map(group).join('')}</div>`).join('');
+  drawHome(); if (document.body.dataset.view === 'home') leads();
+  $('#trust').innerHTML = [[people(D.summary.pop), 'residents covered, Census 2011'], [nfi(D.summary.csa.connections), 'timetabled connections in the morning peak'], [String(S.nz), 'electoral wards with door-to-door travel times'], [pct(ANS.rel.within5), 'of trip times came within 5 minutes in a test on open metro lines']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
 }
 function init(helpers) {
   H = helpers; D = H.D; S = D.scen; ANS = D.access; Z = D.ewards.wards; pop = Z.map(z => z.mpop); tot = pop.reduce((a, b) => a + b, 0);
@@ -355,13 +394,16 @@ function init(helpers) {
   $('#note-x').onclick = () => { $('#note').hidden = true; document.body.classList.remove('noting'); };
   $('#note-copy').onclick = () => { const done = m => { $('#note-copied').textContent = m; }; try { navigator.clipboard.writeText(noteText()).then(() => done('Copied'), () => done('Copy is blocked here. Select the text instead.')); } catch (e) { done('Copy is blocked here. Select the text instead.'); } };
   const pr = $('#note-print'); if (/claude|anthropic/i.test(location.hostname)) pr.hidden = true; pr.onclick = () => { try { fitNote(); window.print(); } catch (e) {} };
-  $$('[data-tour]').forEach(b => b.onclick = e => { e.preventDefault(); if (!BUILTIN.some(t => t.id === location.hash.slice(1))) location.hash = '#plan'; setTimeout(() => tour(0), 350); });
+  // a plan nobody has set yet opens on the one Home speaks of, so that Home's line and the tour both lead to a finding
+  const showPlan = () => { if (isToday()) { preset('metro'); ST.fresh = true; } };
+  $('#v-home').onclick = e => { if (e.target.closest('[data-head="plan"], #qs a[href="#plan"]')) showPlan(); };
+  $$('[data-tour]').forEach(b => b.onclick = e => { e.preventDefault(); const at = location.hash.slice(1), here = BUILTIN.some(t => t.id === at); if (!here || at === 'plan') showPlan(); if (!here) location.hash = '#plan'; else if (ST.fresh) show(at); setTimeout(() => tour(0), 350); });
   try { home(); } catch (e) { console.error(e); }
   const ok = initMap(); render(); return ok;
 }
 function show(task) {
   if (task && (task !== ST.task || ST.fresh)) { ST.task = task; ST.fresh = false; if (S) render(); const p = $('#dc-panel'); if (p) p.scrollTop = 0; }
-  if (!map) return; setTimeout(() => { map.invalidateSize(); if (!fitted && $('#dmap').offsetWidth > 0) { fitted = true; const ph = window.matchMedia('(max-width:820px)').matches; if (ph && window.IntersectionObserver) new IntersectionObserver(es => document.body.classList.toggle('findhid', !es[0].isIntersecting), { root: $('#main'), rootMargin: `-${$('#dc-mapbox').offsetHeight}px 0px 0px 0px` }).observe($('#dc-q')); if (lastFit) map.fitBounds(lastFit[0], lastFit[1]); else map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); } }, 60);
+  if (!map) return; setTimeout(() => { map.invalidateSize(); if (!fitted && $('#dmap').offsetWidth > 0) { fitted = true; const ph = window.matchMedia('(max-width:820px)').matches; if (ph && window.IntersectionObserver) new IntersectionObserver(es => document.body.classList.toggle('findhid', es[es.length - 1].intersectionRatio < 0.5), { root: $('#main'), threshold: [0, 0.5] }).observe($('#dc-find')); if (lastFit) map.fitBounds(lastFit[0], lastFit[1]); else map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); } }, 60);
 }
-return { init, show, register, extend, preset: settingsFor, asked, list: () => ALL().map(t => ({ id: t.id, title: t.title, short: t.short, group: t.group })), rerun: () => { cache = {}; if (map && S && ST.task) render(); }, has: id => !!taskOf(id), groupOf: id => (taskOf(id) || {}).group, repaint: () => { if (map && S) render(); }, tasks: () => ALL().map(t => t.id) };
+return { init, show, leads, register, extend, preset: settingsFor, asked, list: () => ALL().map(t => ({ id: t.id, title: t.title, short: t.short, group: t.group })), rerun: () => { cache = {}; if (map && S && ST.task) render(); }, has: id => !!taskOf(id), groupOf: id => (taskOf(id) || {}).group, repaint: () => { if (map && S) render(); }, tasks: () => ALL().map(t => t.id) };
 })();
