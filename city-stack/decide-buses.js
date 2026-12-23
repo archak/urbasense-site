@@ -4,7 +4,9 @@ Decide.register({
   title: 'How fast are the buses really running?',
   blurb: 'Speeds measured from live bus positions, by time of day, ward and route.',
   lead: { file: 'busspeed', say(k, B) { const slow = (B.slots || []).slice().sort((a, b) => a.kmh - b.kmh)[0];
-    return [`From ${k.esc(B.from)} to ${k.esc(B.to)} on ${k.esc(B.day.split(' ').slice(1, 3).join(' '))}, buses averaged <b>${B.city.kmh} km/h</b>, stops included${slow && B.slots.length > 2 ? `, and ${slow.kmh} km/h in the slowest half hour` : ''}.`, k.gradeOf(B)]; } },
+    return [`From ${k.esc(B.from)} to ${k.esc(B.to)} on ${k.esc(B.day.split(' ').slice(1, 3).join(' '))}, buses averaged <b>${B.city.kmh} km/h</b>, stops included${slow && B.slots.length > 2 ? `, and ${slow.kmh} km/h in the slowest half hour` : ''}.`, k.gradeOf(B)]; },
+    show(k, B) { const slow = (B.wards || []).filter(w => w.kmh != null).sort((a, b) => a.kmh - b.kmh).slice(0, 5).map(w => [k.ward(w.id), w.kmh]).filter(w => w[0]); if (!slow.length) return null;
+      return { title: `The ${slow.length} wards with the slowest buses`, key: [['#d9691a', 'average speed, stops included']], areas: slow.map(([w]) => ({ geom: w.geom, color: '#d9691a' })), names: slow.map(([w, v]) => ({ at: w.at, r: 0, html: `${k.esc(w.name)}<br><b>${v} km/h</b>` })) }; } },
   async run(k) {
     const { esc, nfi, pct, state: st } = k;
     const B = st.live || await k.load('busspeed');

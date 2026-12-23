@@ -210,7 +210,7 @@ function metro() {
 function initMap() {
   if (!window.L) { $('#dmap').innerHTML = '<p style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return false; }
   map = L.map('dmap', { preferCanvas: true, minZoom: 9, maxZoom: 16, zoomSnap: 0.25, zoomControl: false }); L.control.zoom({ position: 'topright' }).addTo(map);
-  map.attributionControl.setPrefix('').addAttribution('OpenStreetMap, DataMeet, India_GTFS, MCGM');
+  map.attributionControl.setPrefix('').addAttribution(CS.MAP_CREDIT);
   for (const [n, z] of [['ddeco', 410], ['dmarks', 420]]) { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = 'none'; }
   canvas = L.canvas({ padding: 0.3 }); deco = L.canvas({ pane: 'ddeco', padding: 0.3 }); marks = L.canvas({ pane: 'dmarks', padding: 0.3 });
   tip = L.tooltip({ direction: 'top', offset: [0, -8], opacity: 1 }); lineLayer = L.layerGroup().addTo(map);
@@ -353,14 +353,17 @@ function render() {
 // What Home says about a question: its finding and how far to trust it. The built-in questions take theirs from data the
 // page has already read. A question in another file names the data file and the words, lead: { file, say(k, data) }, where
 // say() returns [finding, grade], the ones its own screen opens with. Home reads those files the first time it is shown.
-const HEAD = ['safety', 'monsoon', 'buses', 'rank', 'gaps', 'metro', 'plan'], MISSING = new Set(), READ = new Set();
+// A finding Home opens with is also drawn on its map, one at a time: lead.show(k, data) returns what to draw (home-map.js).
+const HEAD = ['safety', 'monsoon', 'buses', 'rank', 'gaps', 'metro', 'plan'], MISSING = new Set(), READ = new Set(); let LIT = null, DRAWN = null;
 // Home opens with the first four of these that are in this build and do not rest on sample data
 const heads = () => HEAD.filter(id => taskOf(id) && !MISSING.has(id) && (EG[id] || {}).grade !== 'demo').slice(0, 4);
 // a number stays on the line with its unit
 const tie = s => s.replace(/(\d) (km\/h|cm|mm|min|minutes|s|lakh|crore)\b/g, '$1\u00a0$2').replace(/min (\d\d)/g, 'min\u00a0$1');
+// a ward by its id: its name, its outline, and the middle of where its people live
+const ward = id => { const i = D.wards.wards.findIndex(w => w.id === id), q = Z.filter(z => z.ward === id), n = q.reduce((s, z) => s + z.mpop, 0); return i < 0 || !n ? null : { name: wardName(id), geom: D.wards.geom[i], at: [0, 1].map(c => q.reduce((s, z) => s + z.pt[c] * z.mpop, 0) / n) }; };
 function say(t, d) {
-  if (!t.lead) return; let r = null; try { r = t.lead.say({ esc, nfi, pct, people, Z, pop, tot, gradeOf }, d); } catch (e) { console.error(e); }
-  if (r) { EG[t.id] = { text: tie(r[0]), grade: r[1] }; MISSING.delete(t.id); } else if (!EG[t.id]) MISSING.add(t.id);
+  if (!t.lead) return; const k = { esc, nfi, pct, people, Z, pop, tot, gradeOf, pub: CS.pub, ward }; let r = null; try { r = t.lead.say(k, d); } catch (e) { console.error(e); }
+  if (r) { EG[t.id] = { text: tie(r[0]), grade: r[1], show: t.lead.show && (() => t.lead.show(k, d)) }; MISSING.delete(t.id); } else if (!EG[t.id]) MISSING.add(t.id);
   drawHome();
 }
 function leads() { if (!S) return; EXTRA.filter(t => t.lead && !EG[t.id] && !READ.has(t.id)).forEach(t => { READ.add(t.id); (t.lead.pub ? CS.pub : H.load)(t.lead.file).then(d => say(t, d)).catch(e => { console.error(e); MISSING.add(t.id); drawHome(); }); }); }
@@ -368,19 +371,23 @@ function leads() { if (!S) return; EXTRA.filter(t => t.lead && !EG[t.id] && !REA
 const put = (e, html) => { if (e && e._html !== html) { e.innerHTML = html; e._html = html; } };
 function drawHome() {
   const top = heads(), box = $('#heads'); if (!box) return;
-  if (box.dataset.ids !== top.join()) { box.dataset.ids = top.join(); box.innerHTML = top.map(id => `<a class="finding" href="#${id}" data-head="${id}"><p></p><span class="to"><span class="q">${taskOf(id).title} ${icon('arrow', 15)}</span><span class="r"></span></span></a>`).join(''); }
-  top.forEach(id => { const c = $(`[data-head="${id}"]`), e = EG[id]; put($('p', c), e ? e.text : '<span class="muted">Working it out.</span>'); put($('.r', c), e ? `<span class="rel-${e.grade}">${dots(e.grade)}</span> Reliability: ${REL[e.grade][0]}` : ''); });
+  if (box.dataset.ids !== top.join()) { box.dataset.ids = top.join(); box.innerHTML = top.map(id => `<div class="hd" data-head="${id}"><button type="button" aria-describedby="hd-${id}">${taskOf(id).short}</button><p id="hd-${id}"></p><span class="r"></span><a href="#${id}">${taskOf(id).title} ${icon('arrow', 15)}</a></div>`).join(''); }
+  if (!top.includes(LIT)) LIT = top[0];
+  top.forEach(id => { const c = $(`[data-head="${id}"]`), e = EG[id]; put($('p', c), e ? e.text : '<span class="muted">Working it out.</span>'); put($('.r', c), e ? `<span class="rel-${e.grade}">${dots(e.grade)}</span> Reliability: ${REL[e.grade][0]}` : ''); c.classList.toggle('lit', id === LIT); $('button', c).setAttribute('aria-pressed', id === LIT); });
+  if (EG[LIT] && DRAWN !== LIT) { DRAWN = LIT; HomeMap.light(EG[LIT].show); }
   // a question already answered above says what its screen shows; the others give their finding
   ALL().forEach(t => { const e = !top.includes(t.id) && EG[t.id]; put($(`[data-line="${t.id}"]`), e ? e.text + (e.grade === 'demo' ? ' <span class="pill warn">Sample data</span>' : '') : t.blurb); });
 }
 function home() {
   const order = Z.map((z, i) => i).sort((a, b) => Z[b].gap - Z[a].gap).slice(0, 20), res = order.reduce((s, i) => s + Z[i].pop, 0);
   const Rm = ANS.metro.h.BKC, rk = planned().map(l => ({ l, save: ANS.rank.h.BKC[l.id].s10 })).sort((a, b) => b.save - a.save)[0];
-  const built = (id, text) => { EG[id] = { text: tie(text), grade: 'good' }; };
-  built('rank', `Of the planned metro lines, ${esc(rk.l.short)} does most on its own: <b>${people(rk.save)} residents</b> would save 10 minutes or more to BKC.`);
-  built('gaps', `<b>${people(res)} residents</b> live in the 20 areas where service lags density most.`);
-  built('metro', `The open lines put <b>${people(Rm.in45_1 - Rm.in45_0)} more residents</b> within 45 minutes of BKC.`);
-  if (!EG.plan) part(maskOf(building())).then(F => { built('plan', `Finishing the lines under construction brings <b>${people(F.c[0].h.BKC.in45 - ANS.base.h.BKC.in45)} more residents</b> within 45 minutes of BKC.`); drawHome(); }).catch(e => console.error(e));
+  const built = (id, text, show) => { EG[id] = { text: tie(text), grade: 'good', show }; };
+  const stop = s => [s[1], s[2]], track = l => ({ at: l.stations.map(stop), color: l.color }), stage = { open: 'open today', building: 'under construction', proposed: 'proposed' };
+  built('rank', `Of the planned metro lines, ${esc(rk.l.short)} does most on its own: <b>${people(rk.save)} residents</b> would save 10 minutes or more to BKC.`, () => { const l = rk.l, ends = [l.stations[0], l.stations[l.stations.length - 1]], b = S.hubs.find(h => h.id === 'BKC'), to = [b.lat, b.lon];
+    return { title: `${l.short}, ${stage[l.status]}`, key: [[l.color, l.name, 'line']], lines: [track(l)], dots: [{ at: to, r: 6, color: '#fff', edge: '#f0562b' }].concat(l.stations.map(s => ({ at: stop(s), r: 1.5, color: '#fff', edge: 'none' }))), names: ends.map(s => ({ at: stop(s), r: 5, html: esc(s[0]) })).concat({ at: to, r: 8, html: `<b>${esc(b.name)}</b>` }) }; });
+  built('gaps', `<b>${people(res)} residents</b> live in the 20 areas where service lags density most.`, () => ({ title: 'The 20 areas where service lags density most', areas: order.map(i => ({ geom: D.ewards.geom[i], color: NEED[3] })) }));
+  built('metro', `The open lines put <b>${people(Rm.in45_1 - Rm.in45_0)} more residents</b> within 45 minutes of BKC.`, () => ({ title: 'Metro lines open today', lines: S.lines.filter(l => l.status === 'open').map(track) }));
+  if (!EG.plan) part(maskOf(building())).then(F => { built('plan', `Finishing the lines under construction brings <b>${people(F.c[0].h.BKC.in45 - ANS.base.h.BKC.in45)} more residents</b> within 45 minutes of BKC.`, () => ({ title: 'Metro lines under construction', lines: building().map(track) })); drawHome(); }).catch(e => console.error(e));
   // every question, in its groups, set in two columns of about the same length
   const soon = SOON.filter(x => !taskOf(x.id)), rows = GROUPS.map(g => [g[1], ALL().filter(x => x.group === g[0]), soon.filter(x => x.group === g[0])]).filter(g => g[1].length + g[2].length);
   const len = l => l.reduce((n, g) => n + g[1].length + g[2].length, 0); let cut = rows.length;
@@ -398,7 +405,7 @@ function init(helpers) {
   const pr = $('#note-print'); if (/claude|anthropic/i.test(location.hostname)) pr.hidden = true; pr.onclick = () => { try { fitNote(); window.print(); } catch (e) {} };
   // a plan nobody has set yet opens on the one Home speaks of, so that Home's line and the tour both lead to a finding
   const showPlan = () => { if (isToday()) { preset('metro'); ST.fresh = true; } };
-  $('#v-home').onclick = e => { if (e.target.closest('[data-head="plan"], #qs a[href="#plan"]')) showPlan(); };
+  $('#v-home').onclick = e => { const b = e.target.closest('#heads button'); if (b) { LIT = b.parentNode.dataset.head; drawHome(); } else if (e.target.closest('[data-head="plan"] a, #qs a[href="#plan"]')) showPlan(); };
   $$('[data-tour]').forEach(b => b.onclick = e => { e.preventDefault(); const at = location.hash.slice(1), here = BUILTIN.some(t => t.id === at); if (!here || at === 'plan') showPlan(); if (!here) location.hash = '#plan'; else if (ST.fresh) show(at); setTimeout(() => tour(0), 350); });
   try { home(); } catch (e) { console.error(e); }
   const ok = initMap(); render(); return ok;

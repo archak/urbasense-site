@@ -5,7 +5,11 @@ Decide.register({
   title: 'If it rains this hard, where does the water stand?',
   blurb: 'Pick the rain and the tide. See the people, stations and roads in standing water, ward by ward.',
   lead: { file: 'flood', pub: true, say(k, F) { const m = F.cases.find(c => c.id === F.main_case) || F.cases[0];
-    return [`${m.rain_mm} mm of rain in a day at ${m.tide} tide would leave ${Math.round(F.depths_m[0] * 100)} cm of water or more where <b>${k.people(m.ind.people_015)} people</b> live.`, k.gradeOf(F)]; } },
+    return [`${m.rain_mm} mm of rain in a day at ${m.tide} tide would leave ${Math.round(F.depths_m[0] * 100)} cm of water or more where <b>${k.people(m.ind.people_015)} people</b> live.`, k.gradeOf(F)]; },
+    async show(k, F) { const G = await k.pub('flood_grid'), m = F.cases.find(c => c.id === F.main_case) || F.cases[0], b = G.bands_m.map(v => Math.round(v * 100)), W = CS.WATER; if (!G.depth[m.id]) return null;
+      const most = F.ward_ids.map((id, i) => [k.ward(id), m.ward_people_015[i]]).filter(w => w[0]).sort((x, y) => y[1] - x[1]).slice(0, 4);
+      return { title: `Standing water: ${m.label}`, key: [[W[0], `${b[0]} to ${b[1]} cm`], [W[1], `${b[1]} to ${b[2]} cm`], [W[2], `${b[2]} cm and over`], ['', 'Named: the wards with most people in it']], picture: { grid: G, layer: G.depth[m.id] },
+        names: most.map(([w, n]) => ({ at: w.at, r: 6, html: `${k.esc(w.name)}<br><b>${k.people(n)} people</b>` })) }; } },
   async run(k) {
     const { esc, nfi, pct, people, L, Z, state: st } = k;
     const F = await k.pub('flood'); let G = null; try { G = await k.pub('flood_grid'); } catch (e) { G = null; }
@@ -77,16 +81,13 @@ Decide.register({
     k.views(layer ? [['depth', 'Water depth'], ['people', 'People by ward']] : null, view, v => { st.view = v; k.rerender(); });
     const val = i => { const j = zix[String(Z[i].id)]; return j == null ? 0 : zp[j]; };
     const tip = (i, z) => `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(k.wardName(z.ward))}<br>${val(i) ? nfi(val(i)) + ` people where water stands ${d0} cm or more` : `No one in ${d0} cm of water`}`;
-    const BL = ['#8dbdf2', '#1c62bd', '#0b2a66'], RGB = [[141, 189, 242], [28, 98, 189], [11, 42, 102]], sw = (c, css) => `<span class="sw" style="background:${c};${css || ''}"></span>`;
+    const BL = CS.WATER, sw = (c, css) => `<span class="sw" style="background:${c};${css || ''}"></span>`;
     const spotKey = `<div class="row muted">Places known to flood</div><div class="row">${sw('#0f1c2e', 'width:10px;height:10px;border-radius:50%')}water nearby in the ${main.rain_mm} mm storm</div><div class="row">${sw('#ffffff', 'width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 2px #0f1c2e')}comes out dry</div>`;
     if (view === 'people') {
       k.paint({ title: `People where water stands ${d0} cm or more`, breaks: [1, 250, 1000, 2500], none: true, labels: ['None', 'Under 250', '250 to 1,000', '1,000 to 2,500', '2,500 and over'], cols: [k.NONE].concat(k.SEQ.slice(1)), val, tip });
     } else {
       k.paint({ title: '', breaks: [], labels: [], cols: ['#ffffff'], fill: 0.02, line: '#aab6c5', val: () => 0, tip });
-      const n = G.nx * G.ny, raw = atob(layer), cv = document.createElement('canvas'); cv.width = G.nx; cv.height = G.ny;
-      const ctx = cv.getContext('2d'), im = ctx.createImageData(G.nx, G.ny);
-      for (let i = 0; i < n; i++) { const b = (raw.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3; if (!b) continue; const c = RGB[b - 1], o = i * 4; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 240; }
-      ctx.putImageData(im, 0, 0);
+      const cv = CS.depthPicture(G, layer);
       if (!k.map.getPane('dwater')) { const p = k.map.createPane('dwater'); p.style.zIndex = 405; p.style.pointerEvents = 'none'; }
       const Water = L.ImageOverlay.extend({ _initImage() { const e = this._image = this._url; L.DomUtil.addClass(e, 'leaflet-image-layer'); if (this._zoomAnimated) L.DomUtil.addClass(e, 'leaflet-zoom-animated'); L.DomUtil.addClass(e, 'pxl'); } });
       new Water(cv, G.bounds, { pane: 'dwater', interactive: false }).addTo(k.layer);

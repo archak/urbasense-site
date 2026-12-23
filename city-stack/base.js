@@ -46,6 +46,7 @@ const P = {
 const icon = (n, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
 
 // ---------------------------------------------------------------- drawn basemap
+const MAP_CREDIT = 'OpenStreetMap, DataMeet, India_GTFS, MCGM';          // what these maps are drawn from, named on each
 const BASE = { sea: '#cfe0ec', land: '#f4f2ec', park: '#d6e7ce', lake: '#b3d1e8', road: '#ffffff', casing: '#cfc9b9', rail: '#55626f' };
 function addBase(map, o = {}) {
   const b = D.base; if (!b || !window.L) return null;
@@ -93,6 +94,14 @@ function snapshot(map, lab) {
   if (lab) { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     for (const p of lab.placed) { ctx.font = (p.k === 'r' ? '700 10px ' : p.k === 'w' || p.k === 'p' ? 'italic 11px ' : '10.5px ') + 'IBM Plex Sans, sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.strokeText(p.t, p.x, p.y); ctx.fillStyle = p.k === 'w' ? '#4a7da6' : p.k === 'p' ? '#4b7a52' : p.k === 'r' ? '#5a6672' : '#3d4a57'; ctx.fillText(p.t, p.x, p.y); } }
   try { return out.toDataURL('image/png'); } catch (e) { return null; }
+}
+// one layer of a grid of water depths as a picture: two bits a cell, dry or one of three bands
+const WATER = ['#8dbdf2', '#1c62bd', '#0b2a66'];
+function depthPicture(G, layer) {
+  const n = G.nx * G.ny, raw = atob(layer), cv = document.createElement('canvas'), rgb = WATER.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))); cv.width = G.nx; cv.height = G.ny;
+  const ctx = cv.getContext('2d'), im = ctx.createImageData(G.nx, G.ny);
+  for (let i = 0; i < n; i++) { const b = (raw.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3; if (!b) continue; const c = rgb[b - 1], o = i * 4; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 240; }
+  ctx.putImageData(im, 0, 0); return cv;
 }
 // ---------------------------------------------------------------- a side panel that drags and folds
 // view: a screen with its side panel first and a map beside it. prop: the custom property on the page's root that holds the
@@ -156,5 +165,5 @@ async function loadInternal() {
   js.forEach((t, i) => { const sc = document.createElement('script'); sc.textContent = t + '\n//# sourceURL=internal/' + list.js[i]; document.head.appendChild(sc); });
   return true;
 }
-return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, hav, icon, addBase, snapshot, splitter, BASE, api, auth, signIn, signOut, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; }, get who() { return held('cs-who'); } };
+return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, hav, icon, addBase, snapshot, depthPicture, splitter, BASE, WATER, MAP_CREDIT, api, auth, signIn, signOut, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; }, get who() { return held('cs-who'); } };
 })();

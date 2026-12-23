@@ -7,7 +7,9 @@ Decide.register({
   title: 'Where should road-safety work start?',
   blurb: 'The corridors and junctions with most road deaths, and a check of every stretch of main road.',
   lead: { file: 'safety', say(k, S) { const P = S.published, n = P.junctions.filter(j => j.meets).length;
-    return [`<b>${k.nfi(P.deaths)} people</b> were killed on the city's roads from ${P.years[0]} to ${P.years[P.years.length - 1]}${n ? `, and ${n} junction${n > 1 ? 's' : ''} had ${S.rule.deaths} or more deaths${n > 1 ? ' each' : ''}` : ''}.`, k.gradeOf(P)]; } },
+    return [`<b>${k.nfi(P.deaths)} people</b> were killed on the city's roads from ${P.years[0]} to ${P.years[P.years.length - 1]}${n ? `, and ${n} junction${n > 1 ? 's' : ''} had ${S.rule.deaths} or more deaths${n > 1 ? ' each' : ''}` : ''}.`, k.gradeOf(P)]; },
+    show(k, S) { const P = S.published, J = P.junctions.filter(j => j.meets && j.lat != null).sort((a, b) => b.deaths - a.deaths); if (!J.length) return null;
+      return { title: `Junctions with ${S.rule.deaths} or more deaths, ${P.years[0]} to ${P.years[P.years.length - 1]}`, key: [['#b3261e', 'people killed there', 'dot']], dots: J.map(j => ({ at: [j.lat, j.lon], r: 11, color: '#b3261e', text: j.deaths })), names: J.map(j => ({ at: [j.lat, j.lon], r: 11, html: k.esc(j.name) })) }; } },
   async run(k) {
     const { esc, nfi, pct, state: st, L } = k;
     const S = await k.load('safety'); if (!k.alive()) return;
