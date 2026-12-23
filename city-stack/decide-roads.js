@@ -1,5 +1,5 @@
-/* Decision: car or public transport, which is faster to the job centres? Distances come from the open road map. Car
-   times come from the service the data file credits (R.credit), whose name is shown beside them; a time of day without
+/* Decision: car or public transport, which is faster to the job centres? Distances come from the open road map.
+   Driving times come from the service the data file credits (R.credit), whose name is shown beside them; a time of day without
    an answer from it uses sample figures in its format. With no credit in the file, no name is shown. */
 Decide.register({
   id: 'roads', group: 'roads', icon: 'roads', short: 'Car or transit',
@@ -31,21 +31,21 @@ Decide.register({
       ['By public transport, morning peak', `<b class="num">${nfi(avg(pt))}</b> <small>min</small>`], ['Residents for whom transit is faster', `<b class="num">${people(ptWins)}</b> <small>${pct(ptWins / tot)}</small>`]];
     const far = st.hub === 'NMIA' || st.hub === 'BEL' ? '<p class="hint">Navi Mumbai buses are not in the open timetable, so public transport times to this destination are upper bounds.</p>' : '';
     const X = k.ext, provs = X.provs ? X.provs(k, R, P) : P.prov || R.prov;
-    const credit = R.credit ? `<span translate="no">${esc(R.credit)}</span>` : '';
+    const credit = R.credit ? `<span class="credit-name" translate="no">${esc(R.credit)}</span>` : '';
     const grade = k.gradeOf(R, provs), smp = grade === 'demo', why = R.reliability.why, more = X.detail ? X.detail(k, R, { smp, Z }) : {};
     const note = { title: `Car and public transport to ${R.hubs[h].name}, ${P.label.toLowerCase()}`, finding: k.plain(f), rows: kp.map(x => [k.plain(x[0]), k.plain(x[1])]),
       list: ['Wards that lose most time to traffic on this trip', topLost.map(w => [w.id + ' ' + w.name, nfi(w.lost) + ' min'])], rel: k.REL[grade][0] + '. ' + why,
       sample: smp ? 'Road times with traffic are sample figures in the format of a traffic data service. Distances are real.' : null,
       basis: more.basis || `Road distance from the centre of each of ${Z.length} electoral wards to the job centre, on the open road map. ${smp ? `Times with traffic are sample figures by hour of day.${R.credit ? ` Times on empty roads are from ${R.credit}.` : ''}` : `Times with traffic are from ${R.credit || 'a traffic data service'} for a typical working day.`} Time to park and walk is added to every car trip. Public transport times are door to door from the bus, rail and metro timetables.`,
       limits: 'Car times do not include the cost of the trip or the chance of finding parking. Public transport times are for the morning peak whatever period is chosen for the car. Population is from Census 2011.' };
-    k.out(k.finding(f) + k.tiles(kp) + (credit ? `<p class="hint">Car times${smp ? ' on empty roads' : ''}: ${credit}</p>` : '') + `<h4>Wards that lose most time to traffic on this trip</h4>` +
+    k.out(k.finding(f) + k.tiles(kp) + (credit ? `<p class="hint">Driving times${smp ? ' on empty roads' : ''}: ${credit}</p>` : '') + `<h4>Wards that lose most time to traffic on this trip</h4>` +
       k.bars(topLost.map(w => [w.id + ' ' + w.name, w.lost, nfi(w.lost) + ' min']), Math.max(topLost[0].lost, 1)).replace('class="hbars"', 'class="hbars warm"') +
       far + k.basis(provs) + (more.html || '') + k.checks(R.checks) + k.rel(grade, why) + k.actions(), k.plain(f), note);
-    if (st.hub === 'BKC' && st.per === 'am') k.example(`In the morning peak a car takes ${nfi(avg(car))} minutes to BKC against ${nfi(avg(pt))} by public transport${smp ? ' (sample traffic)' : credit ? ` (car time: ${credit})` : ''}.`);
+    if (st.hub === 'BKC' && st.per === 'am') k.example(`In the morning peak a car takes ${nfi(avg(car))} minutes to BKC against ${nfi(avg(pt))} by public transport${smp ? ' (sample traffic)' : credit ? ` (driving time: ${credit})` : ''}.`);
     const tip = (i, z) => `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(k.wardName(z.ward))}<br>Car ${car[i]} min (${free[i]} on empty roads) · transit ${pt[i]} min`;
     if (st.map === 'gap') k.paint({ title: `To ${R.hubs[h].name}, ${P.label.toLowerCase()}: transit minus car, minutes`, breaks: [-10, 0, 10, 20],
       labels: ['Transit faster by 10 or more', 'Transit faster', 'Car faster by up to 10', 'Car faster by 10 to 20', 'Car faster by 20 or more'],
-      cols: ['#1c62bd', '#8dbdf2', '#fbd9b5', '#f5a55b', '#93400a'], val: i => gap[i] <= -10 ? -11 : gap[i] <= 0 ? -5 : gap[i], tip, credit: credit && !smp ? `Car times: ${credit}` : '' });
-    else k.paint({ title: `Minutes lost to traffic on the drive to ${R.hubs[h].name}`, breaks: [5, 10, 20, 30], labels: ['Under 5', '5 to 10', '10 to 20', '20 to 30', '30 and over'], cols: k.NEED, val: i => lost[i], tip, credit: credit && !smp ? `Car times: ${credit}` : '' });
+      cols: ['#1c62bd', '#8dbdf2', '#fbd9b5', '#f5a55b', '#93400a'], val: i => gap[i] <= -10 ? -11 : gap[i] <= 0 ? -5 : gap[i], tip, credit: credit && !smp ? `Driving times: ${credit}` : '' });
+    else k.paint({ title: `Minutes lost to traffic on the drive to ${R.hubs[h].name}`, breaks: [5, 10, 20, 30], labels: ['Under 5', '5 to 10', '10 to 20', '20 to 30', '30 and over'], cols: k.NEED, val: i => lost[i], tip, credit: credit && !smp ? `Driving times: ${credit}` : '' });
   }
 });
