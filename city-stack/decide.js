@@ -29,7 +29,9 @@ function extend(id, x) { EXT[id] = Object.assign(EXT[id] || {}, x); }
 // A question typed on Home lands on a screen with its settings. settingsFor() merges settings into what a screen reads from
 // its state; asked() keeps what was typed, to show above the answer until the reader moves to another question.
 function settingsFor(id, o) { const t = taskOf(id); if (!t || !o) return; if (BUILTIN.includes(t)) { if (o.hub && S && S.hubs.some(h => h.id === o.hub)) ST.hub = o.hub; } else ST.x[id] = Object.assign(ST.x[id] || {}, o); }
-function asked(a) { ST.asked = a || null; ST.fresh = true; }
+// the answer is in the side panel, so asking for one opens a panel that was folded away
+const unfold = () => { if (CS.side.dec.folded) CS.side.dec.open(true); };
+function asked(a) { ST.asked = a || null; ST.fresh = true; if (a) unfold(); }
 function register(t) { if (taskOf(t.id)) return; EXTRA.push(t); if (S) { try { home(); } catch (e) { console.error(e); } if (ST.task === t.id) render(); } }
 const dec8 = b => { const s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 const planned = () => S.lines.filter(l => l.status !== 'open'), building = () => S.lines.filter(l => l.status === 'building');
@@ -224,7 +226,8 @@ function initMap() {
   map.on('mousemove', e => { if (hover == null || !tipText || !zonesShown) { map.closeTooltip(tip); return; } tip.setLatLng(e.latlng).setContent(tipText(hover)); if (!map.hasLayer(tip)) map.openTooltip(tip); });
   map.on('mouseout', () => map.closeTooltip(tip));
   openLayer = L.layerGroup().addTo(map);
-  $('#v-dec').addEventListener('cs-side', () => map.invalidateSize({ animate: false }));          // the side panel was dragged or folded
+  // the side panel was dragged or folded. If the question changed while it was folded, it opens at the top
+  $('#v-dec').addEventListener('cs-side', () => { if (UP && !CS.side.dec.folded) { UP = false; $('#dc-panel').scrollTop = 0; } map.invalidateSize({ animate: false }); });
   S.lines.filter(l => l.status === 'open').forEach(l => { const pts = l.stations.map(s => [s[1], s[2]]); L.polyline(pts, { renderer: deco, color: '#ffffff', weight: 5, opacity: 0.9, interactive: false }).addTo(openLayer); L.polyline(pts, { renderer: deco, color: l.color, weight: 2.6, opacity: 1, interactive: false }).addTo(openLayer); });
   return true;
 }
@@ -315,7 +318,7 @@ function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.fin
 // ---------------------------------------------------------------- tour
 const TOUR = [['#dc-switch', 'Start with the question', 'Every question is here, in groups. Pick the one in front of you.'], ['#dc-finding', 'Read the finding', 'It comes first on every screen: the answer in a sentence or two you can repeat in a meeting.'], ['#dc-in', 'Change the settings', 'Choose a plan, a place or a destination. The finding, the figures and the map change with it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
 function tour(i = 0) {
-  const T = $('#tour'); if (i >= TOUR.length) { T.hidden = true; return; } if (CS.side.dec.folded) CS.side.dec.open(true);          // what the tour points at is in the panel
+  const T = $('#tour'); if (i >= TOUR.length) { T.hidden = true; return; } unfold();
   if (location.hash.slice(1) !== ST.task) { location.hash = '#' + ST.task; }
   const [sel, h, p] = TOUR[i], el = $(sel); if (!el) return tour(i + 1); el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.6 ? 'start' : 'center' });
   // the map on a phone, and the list of questions on a wide screen, stay at the top: bring a part that slid under them back
@@ -354,7 +357,7 @@ function render() {
 // page has already read. A question in another file names the data file and the words, lead: { file, say(k, data) }, where
 // say() returns [finding, grade], the ones its own screen opens with. Home reads those files the first time it is shown.
 // A finding Home opens with is also drawn on its map, one at a time: lead.show(k, data) returns what to draw (home-map.js).
-const HEAD = ['safety', 'monsoon', 'buses', 'rank', 'gaps', 'metro', 'plan'], MISSING = new Set(), READ = new Set(); let LIT = null, DRAWN = null;
+const HEAD = ['safety', 'monsoon', 'buses', 'rank', 'gaps', 'metro', 'plan'], MISSING = new Set(), READ = new Set(); let LIT = null, DRAWN = null, UP = false;
 // Home opens with the first four of these that are in this build and do not rest on sample data
 const heads = () => HEAD.filter(id => taskOf(id) && !MISSING.has(id) && (EG[id] || {}).grade !== 'demo').slice(0, 4);
 // a number stays on the line with its unit
@@ -363,7 +366,8 @@ const tie = s => s.replace(/(\d) (km\/h|cm|mm|min|minutes|s|lakh|crore)\b/g, '$1
 const ward = id => { const i = D.wards.wards.findIndex(w => w.id === id), q = Z.filter(z => z.ward === id), n = q.reduce((s, z) => s + z.mpop, 0); return i < 0 || !n ? null : { name: wardName(id), geom: D.wards.geom[i], at: [0, 1].map(c => q.reduce((s, z) => s + z.pt[c] * z.mpop, 0) / n) }; };
 function say(t, d) {
   if (!t.lead) return; const k = { esc, nfi, pct, people, Z, pop, tot, gradeOf, pub: CS.pub, ward }; let r = null; try { r = t.lead.say(k, d); } catch (e) { console.error(e); }
-  if (r) { EG[t.id] = { text: tie(r[0]), grade: r[1], show: t.lead.show && (() => t.lead.show(k, d)) }; MISSING.delete(t.id); } else if (!EG[t.id]) MISSING.add(t.id);
+  const was = EG[t.id]; if (was && was.data !== d && DRAWN === t.id) DRAWN = null;          // new figures for the finding that is lit: its layer is drawn again
+  if (r) { EG[t.id] = { text: tie(r[0]), grade: r[1], data: d, show: t.lead.show && (() => t.lead.show(k, d)) }; MISSING.delete(t.id); } else if (!EG[t.id]) MISSING.add(t.id);
   drawHome();
 }
 function leads() { if (!S) return; EXTRA.filter(t => t.lead && !EG[t.id] && !READ.has(t.id)).forEach(t => { READ.add(t.id); (t.lead.pub ? CS.pub : H.load)(t.lead.file).then(d => say(t, d)).catch(e => { console.error(e); MISSING.add(t.id); drawHome(); }); }); }
@@ -374,7 +378,8 @@ function drawHome() {
   if (box.dataset.ids !== top.join()) { box.dataset.ids = top.join(); box.innerHTML = top.map(id => `<div class="hd" data-head="${id}"><button type="button" aria-describedby="hd-${id}">${taskOf(id).short}</button><p id="hd-${id}"></p><span class="r"></span><a href="#${id}">${taskOf(id).title} ${icon('arrow', 15)}</a></div>`).join(''); }
   if (!top.includes(LIT)) LIT = top[0];
   top.forEach(id => { const c = $(`[data-head="${id}"]`), e = EG[id]; put($('p', c), e ? e.text : '<span class="muted">Working it out.</span>'); put($('.r', c), e ? `<span class="rel-${e.grade}">${dots(e.grade)}</span> Reliability: ${REL[e.grade][0]}` : ''); c.classList.toggle('lit', id === LIT); $('button', c).setAttribute('aria-pressed', id === LIT); });
-  if (EG[LIT] && DRAWN !== LIT) { DRAWN = LIT; HomeMap.light(EG[LIT].show); }
+  // until the lit finding has its data the map shows the city alone; a layer that could not be read is asked for again next time
+  const want = EG[LIT] ? LIT : ''; if (DRAWN !== want) { DRAWN = want; HomeMap.light(EG[LIT] && EG[LIT].show).then(ok => { if (!ok && DRAWN === want) DRAWN = null; }); }
   // a question already answered above says what its screen shows; the others give their finding
   ALL().forEach(t => { const e = !top.includes(t.id) && EG[t.id]; put($(`[data-line="${t.id}"]`), e ? e.text + (e.grade === 'demo' ? ' <span class="pill warn">Sample data</span>' : '') : t.blurb); });
 }
@@ -384,7 +389,7 @@ function home() {
   const built = (id, text, show) => { EG[id] = { text: tie(text), grade: 'good', show }; };
   const stop = s => [s[1], s[2]], track = l => ({ at: l.stations.map(stop), color: l.color }), stage = { open: 'open today', building: 'under construction', proposed: 'proposed' };
   built('rank', `Of the planned metro lines, ${esc(rk.l.short)} does most on its own: <b>${people(rk.save)} residents</b> would save 10 minutes or more to BKC.`, () => { const l = rk.l, ends = [l.stations[0], l.stations[l.stations.length - 1]], b = S.hubs.find(h => h.id === 'BKC'), to = [b.lat, b.lon];
-    return { title: `${l.short}, ${stage[l.status]}`, key: [[l.color, l.name, 'line']], lines: [track(l)], dots: [{ at: to, r: 6, color: '#fff', edge: '#f0562b' }].concat(l.stations.map(s => ({ at: stop(s), r: 1.5, color: '#fff', edge: 'none' }))), names: ends.map(s => ({ at: stop(s), r: 5, html: esc(s[0]) })).concat({ at: to, r: 8, html: `<b>${esc(b.name)}</b>` }) }; });
+    return { title: `${l.short}, ${stage[l.status]}`, key: [[l.color, l.name, 'line'], ['#fff', `${b.name} (${b.id})`, 'hubsw']], lines: [track(l)], dots: [{ at: to, r: 6, color: '#fff', edge: '#f0562b' }].concat(l.stations.map(s => ({ at: stop(s), r: 1.5, color: '#fff', edge: 'none' }))), names: ends.map(s => ({ at: stop(s), r: 5, html: esc(s[0]) })).concat({ at: to, r: 8, html: `<b>${esc(b.name)}</b>` }) }; });
   built('gaps', `<b>${people(res)} residents</b> live in the 20 areas where service lags density most.`, () => ({ title: 'The 20 areas where service lags density most', areas: order.map(i => ({ geom: D.ewards.geom[i], color: NEED[3] })) }));
   built('metro', `The open lines put <b>${people(Rm.in45_1 - Rm.in45_0)} more residents</b> within 45 minutes of BKC.`, () => ({ title: 'Metro lines open today', lines: S.lines.filter(l => l.status === 'open').map(track) }));
   if (!EG.plan) part(maskOf(building())).then(F => { built('plan', `Finishing the lines under construction brings <b>${people(F.c[0].h.BKC.in45 - ANS.base.h.BKC.in45)} more residents</b> within 45 minutes of BKC.`, () => ({ title: 'Metro lines under construction', lines: building().map(track) })); drawHome(); }).catch(e => console.error(e));
@@ -405,13 +410,14 @@ function init(helpers) {
   const pr = $('#note-print'); if (/claude|anthropic/i.test(location.hostname)) pr.hidden = true; pr.onclick = () => { try { fitNote(); window.print(); } catch (e) {} };
   // a plan nobody has set yet opens on the one Home speaks of, so that Home's line and the tour both lead to a finding
   const showPlan = () => { if (isToday()) { preset('metro'); ST.fresh = true; } };
-  $('#v-home').onclick = e => { const b = e.target.closest('#heads button'); if (b) { LIT = b.parentNode.dataset.head; drawHome(); } else if (e.target.closest('[data-head="plan"] a, #qs a[href="#plan"]')) showPlan(); };
+  $('#v-home').onclick = e => { const b = e.target.closest('#heads button'); if (e.target.closest('#heads a, #qs a')) unfold();
+    if (b) { LIT = b.parentNode.dataset.head; drawHome(); } else if (e.target.closest('[data-head="plan"] a, #qs a[href="#plan"]')) showPlan(); };
   $$('[data-tour]').forEach(b => b.onclick = e => { e.preventDefault(); const at = location.hash.slice(1), here = BUILTIN.some(t => t.id === at); if (!here || at === 'plan') showPlan(); if (!here) location.hash = '#plan'; else if (ST.fresh) show(at); setTimeout(() => tour(0), 350); });
   try { home(); } catch (e) { console.error(e); }
   const ok = initMap(); render(); return ok;
 }
 function show(task) {
-  if (task && (task !== ST.task || ST.fresh)) { ST.task = task; ST.fresh = false; if (S) render(); const p = $('#dc-panel'); if (p) p.scrollTop = 0; }
+  if (task && (task !== ST.task || ST.fresh)) { ST.task = task; ST.fresh = false; if (S) render(); const p = $('#dc-panel'); if (p) p.scrollTop = 0; UP = CS.side.dec.folded; }
   if (!map) return; setTimeout(() => { map.invalidateSize(); if (!fitted && $('#dmap').offsetWidth > 0) { fitted = true; const ph = window.matchMedia('(max-width:820px)').matches; if (ph && window.IntersectionObserver) new IntersectionObserver(es => document.body.classList.toggle('findhid', es[es.length - 1].intersectionRatio < 0.5), { root: $('#main'), threshold: [0, 0.5] }).observe($('#dc-find')); if (lastFit) map.fitBounds(lastFit[0], lastFit[1]); else map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); } }, 60);
 }
 return { init, show, leads, register, extend, preset: settingsFor, asked, list: () => ALL().map(t => ({ id: t.id, title: t.title, short: t.short, group: t.group })), rerun: () => { cache = {}; if (map && S && ST.task) render(); }, has: id => !!taskOf(id), groupOf: id => (taskOf(id) || {}).group, repaint: () => { if (map && S) render(); }, tasks: () => ALL().map(t => t.id) };

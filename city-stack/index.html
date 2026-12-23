@@ -176,7 +176,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .hero{--hh:max(56vh,440px);display:grid;grid-template-columns:minmax(0,1fr) clamp(380px,29vw,480px);background:var(--panel);border-bottom:1px solid var(--line)}
 .hero-map{grid-area:1/1;position:relative;min-height:var(--hh);isolation:isolate;overflow:hidden;background:var(--map-bg)}
 #hmap{position:absolute;inset:0;z-index:0}#hmap .leaflet-control-attribution{padding:1px 6px;border-radius:0 0 0 6px}
-#hmap-key{left:auto;right:12px;bottom:76px;max-width:212px;z-index:2}#hmap-key .t{line-height:1.3;margin-bottom:3px}#hmap-key .sw.dot{width:12px;height:12px;border-radius:50%}#hmap-key .sw.line{height:5px;border:0}#hmap-key .muted{font-size:11.5px;line-height:1.35;margin-top:2px}
+#hmap-key{left:auto;right:12px;bottom:76px;max-width:212px;z-index:2;text-wrap:balance}#hmap-key .t{line-height:1.3;margin-bottom:3px}#hmap-key .sw.dot{width:12px;height:12px;border-radius:50%}#hmap-key .sw.line{height:5px;border:0}#hmap-key .muted{font-size:11.5px;line-height:1.35;margin-top:2px}
 .hero-ask{grid-area:1/1;align-self:start;z-index:3;width:min(384px,48%);max-height:calc(var(--hh) - 64px - 28px);margin:16px 0 0 24px;padding:18px 20px 14px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(15,28,46,.08),0 10px 30px rgba(15,28,46,.16)}
 .hero h1{font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
 .hero .lede{font-size:14.5px;line-height:1.45;margin-top:7px}.hero .lede a{display:none}
@@ -201,9 +201,11 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .hd p{grid-column:1/-1;order:1;font-size:14.5px;line-height:1.42;text-wrap:pretty}.hd b{white-space:nowrap}.hd .r{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
 .hd a{grid-column:1/-1;order:2;position:relative;justify-self:start;display:none;align-items:center;gap:6px;font-size:13.5px;font-weight:700;color:var(--link);text-decoration:none}.hd a:hover{text-decoration:underline}.hd a svg{flex:none}
 .hd.lit{background:var(--find);box-shadow:inset 5px 0 0 var(--accent)}.hd.lit a{display:inline-flex}
-@media (max-width:1180px){.hero{grid-template-columns:minmax(0,1fr)}.heads{grid-area:2/1;border-left:0;border-top:1px solid var(--line)}.hd-list{display:grid;grid-template-columns:1fr 1fr}.hd{align-content:start}.hd:nth-child(even){border-left:1px solid var(--line)}}
-@media (max-height:870px) and (min-width:641px){.hero .lede{display:none}}
-.home{max-width:1840px;margin:0 auto;padding:22px 24px 48px;display:flex;flex-direction:column;gap:26px}
+@media (max-width:1240px){.hero{grid-template-columns:minmax(0,1fr)}.heads{grid-area:2/1;border-left:0;border-top:1px solid var(--line)}.hd-list{display:grid;grid-template-columns:1fr 1fr}.hd{align-content:start}.hd:nth-child(even){border-left:1px solid var(--line)}}
+/* a low window keeps the box whole by leaving out the sentence; the way to the tour stays where the header has none */
+@media (max-height:870px) and (min-width:821px){.hero .lede{display:none}}@media (max-height:870px) and (min-width:641px){.hero .lede span{display:none}}
+@media (min-width:641px) and (max-width:820px){.hero-ask{max-height:none;margin-bottom:76px}}
+.home{padding:22px 24px 48px;display:flex;flex-direction:column;gap:26px}
 .home h2{font-size:20px}.qs-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
 /* every question, a row each */
 .qs{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;margin-top:11px}.qs>div{display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -227,16 +229,18 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .sp-bar::after{content:'';position:absolute;left:1px;top:50%;width:4px;height:44px;margin-top:-22px;border-radius:2px;background:#8494a8;box-shadow:0 0 0 1px rgba(255,255,255,.85)}
 .sp-bar:hover,.sp-bar:focus-visible,.sizing>.sp-bar{background:var(--link)}.sp-bar:hover::after,.sp-bar:focus-visible::after,.sizing>.sp-bar::after{background:#fff;box-shadow:none}
 .sp-bar:focus-visible{outline-offset:0}
+.turning>:not(.sp-tab),.turning>:not(.sp-tab) *{pointer-events:none!important}
 .sizing,.sizing *{cursor:col-resize!important;-webkit-user-select:none!important;user-select:none!important}
 .sp-tab{grid-area:1/1/2/2;position:absolute;top:10px;right:-25px;z-index:851;display:flex;align-items:center;justify-content:center;gap:6px;width:25px;height:44px;padding:0;border:1px solid var(--line);border-left:0;border-radius:0 9px 9px 0;background:var(--panel);color:var(--muted);box-shadow:2px 1px 5px rgba(13,27,46,.10);font-size:12.5px;font-weight:600}
 .sp-tab:hover{color:var(--link)}
-@media (min-width:821px){
+@media not all and (max-width:820px){
   .fold-dec #v-dec.on,.fold-map #v-map.on,.fold-scen #v-scen.on{grid-template-columns:0 minmax(0,1fr)}
   .fold-dec #v-dec>:first-child,.fold-map #v-map>:first-child,.fold-scen #v-scen>:first-child,.fold-dec #v-dec>.sp-bar,.fold-map #v-map>.sp-bar,.fold-scen #v-scen>.sp-bar{display:none}
   .fold-dec #v-dec>.sp-tab,.fold-map #v-map>.sp-tab,.fold-scen #v-scen>.sp-tab{right:auto;left:0;width:30px;height:auto;padding:11px 0;writing-mode:vertical-rl}
   /* what the map keeps in its top left corner stands clear of that tab */
   .sp #dc-views,.sp #dc-bar{left:38px}.sp #dc-stage{padding-left:44px}.sp #map .leaflet-top.leaflet-left{left:28px}
 }
+@media (min-width:821px) and (max-width:840px){.sp #dc-views button{padding:7px 9px}}
 @media (pointer:coarse){.sp-bar::before{inset:0 -16px 0 -8px}}
 @media (max-width:820px){.sp-bar,.sp-tab{display:none}}
 .dc-panel{background:var(--panel);border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
@@ -300,7 +304,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
   .rail{flex-direction:row;padding:4px 4px calc(4px + env(safe-area-inset-bottom));gap:0}
   .rail a{flex:1;padding:7px 2px 6px;font-size:10.5px;border-radius:10px;gap:3px}.rail a[aria-current="page"]{box-shadow:inset 0 3px 0 var(--accent)}
   header.top{padding:8px 12px}.top .tourbtn{display:none}.top .mode{margin-left:auto}
-  .hero{--hh:max(44vh,420px)}.hero-ask{margin-left:14px;padding:16px 16px 12px}.hero h1{font-size:26px}.hero .lede a{display:inline-block;font-weight:600}.heads-h{padding:12px 14px 9px}.hd{padding:10px 14px}
+  .hero{--hh:max(44vh,420px)}#hmap-key{max-width:150px}.hero-ask{margin-left:14px;padding:16px 16px 12px}.hero h1{font-size:26px}.hero .lede a{display:inline-block;font-weight:600}.heads-h{padding:12px 14px 9px}.hd{padding:10px 14px}
   .home{padding:18px 14px 40px;gap:26px}.home h2{font-size:18px}
   .qs{grid-template-columns:minmax(0,1fr)}.trust{grid-template-columns:repeat(2,minmax(0,1fr))}.qg a,.qg .soon{padding:11px 14px}
   #v-dec.on{display:flex;flex-direction:column;height:auto}
@@ -370,16 +374,19 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .ask-how{font-size:12px;line-height:1.42;color:var(--muted);margin:8px 0 0}
 .asked{position:relative;margin:0 0 10px;padding:9px 34px 9px 12px;border-radius:10px;background:var(--panel2);border-left:3px solid var(--link);font-size:13.5px}.asked p{margin:0}.asked p span{font-weight:800;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-right:4px}
 .asked .und{color:var(--muted);margin-top:2px}.asked button{position:absolute;right:6px;top:6px;border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:6px;display:flex}.asked button:hover{background:var(--line)}
-/* a phone: the map, the four findings as one row of names with the lit one under it, then the question box */
+/* a phone: the map, the question box, then the four findings as one row of names with the lit one under it */
 @media (max-width:640px){
-  .hero{display:flex;flex-direction:column}.hero-map{order:1;flex:none;min-height:0;height:44vh;height:44svh}.heads{order:2}.hero-ask{order:3;width:auto;max-height:none;margin:0;padding:16px 14px 18px;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
+  .hero{display:flex;flex-direction:column}.hero-map{order:1;flex:none;min-height:240px;height:44vh;height:44svh}.hero-ask{order:2;align-self:stretch;width:auto;margin:0;padding:14px 14px 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;max-height:none}.heads{order:3}
+  .hero .lede{margin-top:4px}.hero .lede span{display:none}.ask{margin-top:9px}.ask label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .ask-eg{flex-direction:row;align-items:center;gap:7px;margin:9px -14px 0;padding:0 14px;overflow-x:auto;scrollbar-width:none}.ask-eg::-webkit-scrollbar{display:none}.ask-eg span{flex:none}.ask-eg button{flex:none;padding:6px 11px;border:1px solid var(--line);border-radius:999px;color:var(--ink);white-space:nowrap}
   .heads{border-top:0}.heads-h{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
   .hd-list{grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:12px}.hd{display:contents}
   .hd button{grid-row:1;min-height:44px;padding:6px 3px;border-bottom:3px solid var(--line);font-size:13px;line-height:1.2;text-align:center;color:var(--muted)}.hd button::after{content:none}.hd button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}.hd.lit button{color:var(--ink);border-color:var(--accent)}
-  .hd p,.hd .r,.hd a{display:none;margin:0 14px}.hd.lit p{display:block;margin-top:11px;font-size:16px}.hd .r{grid-column:1/-1;order:3}.hd.lit .r{display:inline-flex;margin-top:4px}.hd a{order:4}.hd.lit a{margin-top:7px}
+  .hd p,.hd .r,.hd a{display:none;margin:0 14px}.hd.lit p{display:block;margin-top:11px;font-size:16px}.hd .r{grid-column:1/-1;order:3}.hd.lit .r{display:inline-flex;margin-top:4px}.hd a{order:4}.hd.lit a{margin:-5px 14px -12px;padding:12px 0}
   #hmap-key{right:6px;bottom:70px;max-width:150px}.nm{max-width:132px;font-size:11px}
 }
 .xshare{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:6px}.xshare i{display:block;height:100%}
+@media print{.hero{display:block}.hero-map{display:none}.hero-ask{width:auto;max-height:none;margin:0;border:0;box-shadow:none}}
 @media print{body.noting>*:not(.note){display:none!important}body.noting{display:block;height:auto}.note{position:static;background:#fff;padding:0;overflow:visible}.note-bar{display:none}.note-page{box-shadow:none;max-width:none;padding:0}
   @page{margin:12mm}
   .note-page{zoom:var(--fit,1)}
@@ -409,8 +416,8 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 </header>
 <main id="main">
   <section class="view on" id="v-home"><div class="hero">
-    <div class="hero-ask"><h1>What do you need to decide?</h1><p class="lede">Each answer comes with the numbers behind it and how far to trust it. <a href="#plan" data-tour>Take the one-minute tour</a></p>
-      <form class="ask" id="ask" role="search" autocomplete="off"><label for="ask-q">Ask in your own words</label><div class="ask-row"><input type="search" id="ask-q" maxlength="160" placeholder="Where are road deaths highest?" enterkeyhint="go"><button class="btn pri" type="submit" aria-label="Find the answer" title="Find the answer" data-icon="arrow"></button></div><div class="ask-out" id="ask-out" role="status" hidden></div><div class="ask-eg" id="ask-eg"></div><p class="ask-how">This box matches your words to one of the questions below and opens it with your settings. It does not write answers of its own.</p></form></div>
+    <div class="hero-ask"><h1>What do you need to decide?</h1><p class="lede"><span>Each answer comes with the numbers behind it and how far to trust it. </span><a href="#plan" data-tour>Take the one-minute tour</a></p>
+      <form class="ask" id="ask" role="search" autocomplete="off"><label for="ask-q">Ask in your own words</label><div class="ask-row"><input type="search" id="ask-q" maxlength="160" placeholder="Where will it flood?" enterkeyhint="go"><button class="btn pri" type="submit" aria-label="Find the answer" title="Find the answer" data-icon="arrow"></button></div><div class="ask-out" id="ask-out" role="status" hidden></div><div class="ask-eg" id="ask-eg"></div><p class="ask-how">This box matches your words to one of the questions below and opens it with your settings. It does not write answers of its own.</p></form></div>
     <div class="hero-map"><div id="hmap" role="img" aria-label="Map of the city"></div><div id="hmap-over" aria-hidden="true"></div><div class="legend" id="hmap-key" aria-hidden="true" hidden></div></div>
     <section class="heads" aria-labelledby="heads-h"><div class="heads-h"><h2 id="heads-h">Findings to start with</h2><span class="hint">Choose one to see it on the map</span></div><div class="hd-list" id="heads"></div></section>
   </div><div class="home">

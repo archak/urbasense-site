@@ -7,9 +7,9 @@ Decide.register({
   lead: { file: 'flood', pub: true, say(k, F) { const m = F.cases.find(c => c.id === F.main_case) || F.cases[0];
     return [`${m.rain_mm} mm of rain in a day at ${m.tide} tide would leave ${Math.round(F.depths_m[0] * 100)} cm of water or more where <b>${k.people(m.ind.people_015)} people</b> live.`, k.gradeOf(F)]; },
     async show(k, F) { const G = await k.pub('flood_grid'), m = F.cases.find(c => c.id === F.main_case) || F.cases[0], b = G.bands_m.map(v => Math.round(v * 100)), W = CS.WATER; if (!G.depth[m.id]) return null;
-      const most = F.ward_ids.map((id, i) => [k.ward(id), m.ward_people_015[i]]).filter(w => w[0]).sort((x, y) => y[1] - x[1]).slice(0, 4);
-      return { title: `Standing water: ${m.label}`, key: [[W[0], `${b[0]} to ${b[1]} cm`], [W[1], `${b[1]} to ${b[2]} cm`], [W[2], `${b[2]} cm and over`], ['', 'Named: the wards with most people in it']], picture: { grid: G, layer: G.depth[m.id] },
-        names: most.map(([w, n]) => ({ at: w.at, r: 6, html: `${k.esc(w.name)}<br><b>${k.people(n)} people</b>` })) }; } },
+      const most = F.ward_ids.map((id, i) => [k.ward(id), m.ward_people_015[i]]).filter(w => w[0] && w[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 4);
+      return { title: `Standing water: ${m.label}`, key: [[W[0], `${b[0]} to ${b[1]} cm`], [W[1], `${b[1]} to ${b[2]} cm`], [W[2], `${b[2]} cm and over`], ['#0f1c2e', `${most.length} wards with most people in water`, 'dot']], picture: { grid: G, layer: G.depth[m.id] },
+        dots: most.map(([w]) => ({ at: w.at, r: 3.5, color: '#0f1c2e' })), names: most.map(([w, n]) => ({ at: w.at, r: 3.5, html: `${k.esc(w.name)}<br><b>${k.people(n)} people</b>` })) }; } },
   async run(k) {
     const { esc, nfi, pct, people, L, Z, state: st } = k;
     const F = await k.pub('flood'); let G = null; try { G = await k.pub('flood_grid'); } catch (e) { G = null; }

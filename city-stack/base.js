@@ -62,7 +62,7 @@ function addBase(map, o = {}) {
   for (const r of b.roads) L.polyline(dec(r[1]), { renderer: rRoad, color: BASE.road, weight: r[0] === 1 ? 1.8 : 0.9, opacity: r[0] === 1 ? 0.95 : 0.8, interactive: false }).addTo(roads);
   roads.addTo(map);
   if (o.rail !== false) load('rail').then(r => { for (const k in r.lines) for (const c of r.lines[k]) { L.polyline(c, { renderer: rRoad, color: BASE.rail, weight: 2.2, opacity: 0.9, interactive: false }).addTo(map); L.polyline(c, { renderer: rRoad, color: '#ffffff', weight: 1, opacity: 0.9, dashArray: '5 6', interactive: false }).addTo(map); } });
-  map.setMaxBounds([[18.8, 72.4], [19.42, 73.45]]);
+  map.setMaxBounds([[18.8, 72.307], [19.42, 73.45]]);
   const lab = labels(map, b.labels);
   return { roads, labels: lab };
 }
@@ -116,22 +116,23 @@ function splitter(view, prop, key) {
   const folded = () => root.classList.contains(cls), width = () => Math.round(panel.getBoundingClientRect().width), most = () => Math.max(SIDE.least, Math.floor(Math.min(SIDE.most, view.clientWidth * SIDE.share)));
   let frame = 0, grab = null;
   const now = () => { cancelAnimationFrame(frame); frame = 0; view.dispatchEvent(new Event('cs-side')); }, tell = () => { if (!frame) frame = requestAnimationFrame(now); };
-  const read = () => { if (!view.clientWidth || folded()) return; bar.setAttribute('aria-valuemin', SIDE.least); bar.setAttribute('aria-valuemax', most()); bar.setAttribute('aria-valuenow', width()); };
+  const read = () => { if (!view.clientWidth || folded()) return; bar.setAttribute('aria-valuemin', SIDE.least); bar.setAttribute('aria-valuemax', most()); bar.setAttribute('aria-valuenow', Math.min(most(), width())); };
   const size = w => { root.style.setProperty(prop, Math.round(Math.min(most(), Math.max(SIDE.least, w))) + 'px'); read(); tell(); };
+  const save = () => { const w = parseInt(root.style.getPropertyValue(prop), 10); if (w) keep(key, w); };          // the width that was chosen, also where a small window shows less of it
   const reset = () => { root.style.removeProperty(prop); keep(key, null); read(); tell(); };
   const face = () => { const f = folded(); tab.innerHTML = f ? icon('right', 15) + '<span>Show panel</span>' : icon('left', 16); tab.setAttribute('aria-expanded', !f); if (f) { tab.removeAttribute('aria-label'); tab.title = ''; } else { tab.setAttribute('aria-label', 'Hide panel'); tab.title = 'Hide panel'; } };
   const open = on => { root.classList.toggle(cls, !on); keep(fold, on ? null : '1'); face(); read(); tell(); };
   view.classList.add('sp'); bar.className = 'sp-bar'; tab.className = 'sp-tab'; tab.type = 'button';
   for (const [k, v] of [['role', 'separator'], ['tabindex', '0'], ['aria-orientation', 'vertical'], ['aria-label', 'Drag to resize the panel'], ['aria-controls', panel.id], ['title', 'Drag to resize the panel. Double-click to reset it.']]) bar.setAttribute(k, v);
-  tab.setAttribute('aria-controls', panel.id); view.append(bar, tab);
-  bar.onpointerdown = e => { if (e.button) return; grab = e.clientX - panel.getBoundingClientRect().right; bar.setPointerCapture(e.pointerId); bar.focus({ preventScroll: true }); view.classList.add('sizing'); };
-  bar.onmousedown = e => e.preventDefault();          // no text is selected while the bar moves
+  tab.setAttribute('aria-controls', panel.id); panel.after(bar, tab);
+  bar.onpointerdown = e => { if (e.button) return; grab = e.clientX - panel.getBoundingClientRect().right; bar.setPointerCapture(e.pointerId); view.classList.add('sizing'); };
   bar.onpointermove = e => { if (grab != null) size(e.clientX - grab - panel.getBoundingClientRect().left); };
-  bar.onpointerup = bar.onpointercancel = bar.onlostpointercapture = () => { if (grab == null) return; grab = null; view.classList.remove('sizing'); keep(key, width()); now(); };
+  bar.onpointerup = bar.onpointercancel = bar.onlostpointercapture = () => { if (grab == null) return; grab = null; view.classList.remove('sizing'); save(); now(); };
   bar.ondblclick = reset;
-  bar.onkeydown = e => { const by = e.shiftKey ? SIDE.leap : SIDE.step, to = { ArrowLeft: width() - by, ArrowRight: width() + by, Home: SIDE.least, End: most() }[e.key];
-    if (e.key === 'Enter') { e.preventDefault(); reset(); } else if (to != null) { e.preventDefault(); size(to); keep(key, width()); } };
-  tab.onclick = () => open(folded());
+  bar.onkeydown = e => { if (e.altKey || e.ctrlKey || e.metaKey) return; const by = e.shiftKey ? SIDE.leap : SIDE.step, to = { ArrowLeft: width() - by, ArrowRight: width() + by, Home: SIDE.least, End: most() }[e.key];
+    if (e.key === 'Enter') { e.preventDefault(); reset(); } else if (to != null) { e.preventDefault(); size(to); save(); } };
+  // the second click of a double-click must not land on what has just come to stand under the pointer
+  let still = 0; tab.onclick = () => { open(folded()); view.classList.add('turning'); clearTimeout(still); still = setTimeout(() => view.classList.remove('turning'), 400); };
   face(); if (window.ResizeObserver) { const o = new ResizeObserver(read); o.observe(view); o.observe(panel); }
   return { open, get folded() { return folded(); } };
 }
