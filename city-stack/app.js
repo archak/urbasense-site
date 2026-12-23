@@ -85,6 +85,7 @@ function initMap() {
   for (const k of ['rail', 'bus', 'stops', 'slums', 'live', 'aq']) L_[k] = L.layerGroup();
   map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { padding: [10, 10] });
   if (window.CS && CS.D.base) CS.addBase(map, { rail: false });
+  $('#v-map').addEventListener('cs-side', () => map.invalidateSize({ animate: false }));          // the side panel was dragged or folded
   map.on('mousemove', e => showTip(e));
   map.on('mouseout', () => map.closeTooltip(tip));
   map.on('click', e => { if (map.getZoom() < 12) return; const h = hitMarker(e.containerPoint, 12); if (h) L.popup({ maxWidth: 260 }).setLatLng(h.ll).setContent(h.html).openOn(map); });

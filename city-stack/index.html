@@ -8,6 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="leaflet.css">
+<script>/* each side panel as this browser last left it, its width and whether it is folded away: set before anything is drawn */
+(function (r) { try { ['dec', 'map', 'scen'].forEach(function (n) { var w = parseInt(localStorage.getItem('cs-side-' + n), 10); if (w > 0) r.style.setProperty('--side-' + n, w + 'px'); if (localStorage.getItem('cs-fold-' + n)) r.classList.add('fold-' + n); }); } catch (e) {} })(document.documentElement);</script>
 <style>
 /* Layout idea: a survey desk. Fixed header and tab rail, one working surface per tab, map as the primary sheet. */
 :root{
@@ -71,8 +73,8 @@ section.view{display:none} section.view.on{display:block}
 select,input[type=text],input[type=search],input[type=password]{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
 /* ---- map view ---- */
-#v-map.on{display:grid;grid-template-columns:340px 1fr;height:100%}
-#v-scen.on{display:grid;grid-template-columns:400px 1fr;height:100%}
+#v-map.on{display:grid;grid-template-columns:clamp(300px,var(--side-map),min(720px,60%)) minmax(0,1fr);height:100%}
+#v-scen.on{display:grid;grid-template-columns:clamp(300px,var(--side-scen),min(720px,60%)) minmax(0,1fr);height:100%}
 #smap{position:absolute;inset:0;background:var(--map-bg)}
 #sc-ctl,#sc-score,#sc-plans,#sc-head{display:flex;flex-direction:column;gap:12px}
 #sc-score{gap:0}
@@ -193,7 +195,27 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .more{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .more a{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);text-decoration:none;color:inherit}.more a:hover{border-color:#b8c4d3}.more svg{flex:none;color:var(--link)}.more small{display:block;color:var(--muted);font-size:12.5px}
 /* ---- decisions ---- */
-#v-dec.on{display:grid;grid-template-columns:456px minmax(0,1fr);height:100%}
+#v-dec.on{display:grid;grid-template-columns:clamp(300px,var(--side-dec),min(720px,60%)) minmax(0,1fr);height:100%}
+/* ---- a side panel that drags and folds (CS.splitter). The widths here are the ones it goes back to ---- */
+:root{--side-dec:456px;--side-map:340px;--side-scen:400px}
+.sp{position:relative}.sp>:first-child{grid-area:1/1}.sp>.mapbox{grid-area:1/2}
+.sp-bar{grid-area:1/1/2/2;position:absolute;top:0;bottom:0;right:-6px;width:6px;z-index:850;cursor:col-resize;touch-action:none;-webkit-user-select:none;user-select:none}
+.sp-bar::before{content:'';position:absolute;inset:0 -4px 0 0}
+.sp-bar::after{content:'';position:absolute;left:1px;top:50%;width:4px;height:44px;margin-top:-22px;border-radius:2px;background:#8494a8;box-shadow:0 0 0 1px rgba(255,255,255,.85)}
+.sp-bar:hover,.sp-bar:focus-visible,.sizing>.sp-bar{background:var(--link)}.sp-bar:hover::after,.sp-bar:focus-visible::after,.sizing>.sp-bar::after{background:#fff;box-shadow:none}
+.sp-bar:focus-visible{outline-offset:0}
+.sizing,.sizing *{cursor:col-resize!important;-webkit-user-select:none!important;user-select:none!important}
+.sp-tab{grid-area:1/1/2/2;position:absolute;top:10px;right:-25px;z-index:851;display:flex;align-items:center;justify-content:center;gap:6px;width:25px;height:44px;padding:0;border:1px solid var(--line);border-left:0;border-radius:0 9px 9px 0;background:var(--panel);color:var(--muted);box-shadow:2px 1px 5px rgba(13,27,46,.10);font-size:12.5px;font-weight:600}
+.sp-tab:hover{color:var(--link)}
+@media (min-width:821px){
+  .fold-dec #v-dec.on,.fold-map #v-map.on,.fold-scen #v-scen.on{grid-template-columns:0 minmax(0,1fr)}
+  .fold-dec #v-dec>:first-child,.fold-map #v-map>:first-child,.fold-scen #v-scen>:first-child,.fold-dec #v-dec>.sp-bar,.fold-map #v-map>.sp-bar,.fold-scen #v-scen>.sp-bar{display:none}
+  .fold-dec #v-dec>.sp-tab,.fold-map #v-map>.sp-tab,.fold-scen #v-scen>.sp-tab{right:auto;left:0;width:30px;height:auto;padding:11px 0;writing-mode:vertical-rl}
+  /* what the map keeps in its top left corner stands clear of that tab */
+  .sp #dc-views,.sp #dc-bar{left:38px}.sp #dc-stage{padding-left:44px}.sp #map .leaflet-top.leaflet-left{left:28px}
+}
+@media (pointer:coarse){.sp-bar::before{inset:0 -16px 0 -8px}}
+@media (max-width:820px){.sp-bar,.sp-tab{display:none}}
 .dc-panel{background:var(--panel);border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
 .dc-switch{display:flex;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:0;background:var(--panel);z-index:5;flex:none}
 .dc-switch a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted);text-decoration:none;border:1px solid transparent;white-space:nowrap}
@@ -377,7 +399,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
     <div class="mapbox" id="dc-mapbox"><div id="dmap" role="application" aria-label="Map of Greater Mumbai for this decision"></div><div class="legend" id="dc-legend"></div><div id="dc-stage" hidden></div><div class="seg" id="dc-views" hidden></div><div class="mapnote" id="dc-bar" hidden></div><div id="dc-strip" hidden></div></div>
   </section>
   <section class="view" id="v-map">
-    <div class="side">
+    <div class="side" id="map-side">
       <div style="position:relative"><label class="f" for="q">Find a ward, station or bus stop<input type="search" id="q" placeholder="Andheri, Dadar, K/E, Sion" autocomplete="off"></label><div class="results" id="qres" hidden></div></div>
       <div><div class="f" style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px">Zones</div><div class="seg" id="unit"><button data-u="ward" aria-pressed="true">24 wards</button><button data-u="ew" aria-pressed="false">227 electoral wards</button></div></div>
       <label class="f" for="ind">Colour zones by<select id="ind"></select></label>
@@ -415,7 +437,8 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 <script src="lib/leaflet.js"></script>
 <script src="base.js"></script>
 <script src="charts.js"></script>
-<script>document.querySelectorAll('[data-icon]').forEach(e => e.insertAdjacentHTML('afterbegin', CS.icon(e.dataset.icon, 22)));</script>
+<script>document.querySelectorAll('[data-icon]').forEach(e => e.insertAdjacentHTML('afterbegin', CS.icon(e.dataset.icon, 22)));
+CS.side = {}; for (const n of ['dec', 'map', 'scen']) CS.side[n] = CS.splitter(document.getElementById('v-' + n), '--side-' + n, 'cs-side-' + n);</script>
 <script src="sources.js"></script>
 <script src="decide.js"></script>
 <script src="decide-buses.js"></script>

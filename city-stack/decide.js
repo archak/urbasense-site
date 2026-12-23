@@ -224,6 +224,7 @@ function initMap() {
   map.on('mousemove', e => { if (hover == null || !tipText || !zonesShown) { map.closeTooltip(tip); return; } tip.setLatLng(e.latlng).setContent(tipText(hover)); if (!map.hasLayer(tip)) map.openTooltip(tip); });
   map.on('mouseout', () => map.closeTooltip(tip));
   openLayer = L.layerGroup().addTo(map);
+  $('#v-dec').addEventListener('cs-side', () => map.invalidateSize({ animate: false }));          // the side panel was dragged or folded
   S.lines.filter(l => l.status === 'open').forEach(l => { const pts = l.stations.map(s => [s[1], s[2]]); L.polyline(pts, { renderer: deco, color: '#ffffff', weight: 5, opacity: 0.9, interactive: false }).addTo(openLayer); L.polyline(pts, { renderer: deco, color: l.color, weight: 2.6, opacity: 1, interactive: false }).addTo(openLayer); });
   return true;
 }
@@ -314,7 +315,8 @@ function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.fin
 // ---------------------------------------------------------------- tour
 const TOUR = [['#dc-switch', 'Start with the question', 'Every question is here, in groups. Pick the one in front of you.'], ['#dc-finding', 'Read the finding', 'It comes first on every screen: the answer in a sentence or two you can repeat in a meeting.'], ['#dc-in', 'Change the settings', 'Choose a plan, a place or a destination. The finding, the figures and the map change with it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
 function tour(i = 0) {
-  const T = $('#tour'); if (i >= TOUR.length) { T.hidden = true; return; } if (location.hash.slice(1) !== ST.task) { location.hash = '#' + ST.task; }
+  const T = $('#tour'); if (i >= TOUR.length) { T.hidden = true; return; } if (CS.side.dec.folded) CS.side.dec.open(true);          // what the tour points at is in the panel
+  if (location.hash.slice(1) !== ST.task) { location.hash = '#' + ST.task; }
   const [sel, h, p] = TOUR[i], el = $(sel); if (!el) return tour(i + 1); el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.6 ? 'start' : 'center' });
   // the map on a phone, and the list of questions on a wide screen, stay at the top: bring a part that slid under them back
   const ph = getComputedStyle($('#dc-mapbox')).position === 'sticky', over = i < 2 ? 0 : $(ph ? '#dc-mapbox' : '#dc-switch').getBoundingClientRect().bottom + 12 - el.getBoundingClientRect().top; if (over > 0) $(ph ? '#main' : '#dc-panel').scrollTop -= over;
