@@ -84,7 +84,7 @@ function go(text) {
   location.hash = '#' + P.to;
   return true;
 }
-const EXAMPLES = [['monsoon', 'Where will water stand after 200 mm of rain?'], ['buses', 'Which bus routes are slowest?'], ['roads', 'Is it faster by car or by train to Powai in the evening?'], ['rank', 'Which metro line should open first?'],
+const EXAMPLES = [['rank', 'Which metro line should open first?'], ['roads', 'Is it faster by car or by train to Powai in the evening?'], ['monsoon', 'Where will water stand after 200 mm of rain?'], ['buses', 'Which bus routes are slowest?'],
   ['signals', 'What would retiming the signals do in the evening?'], ['safety', 'Where do crashes cluster?'], ['gaps', 'Which areas are underserved?']];
 function init() {
   const f = $('#ask'); if (!f) return; const inp = $('#ask-q');
