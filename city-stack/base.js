@@ -11,8 +11,12 @@ const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n)
 const D = {}, cache = {};
 // A data file beside the page. When the engine serves the page and lets this visitor in, it hands out its own fuller copy instead.
 const load = name => cache[name] || (cache[name] = internal && (engine.data || []).includes(name) ? api('data/' + name) : fetch('data/' + name + '.json').then(r => { if (!r.ok) throw new Error(name + ' ' + r.status); return r.json(); }));
-// the published copy of a snapshot, whoever is looking: a screen that draws only what is published reads this one
-const pubs = {}, pub = name => pubs[name] || (pubs[name] = fetch('data/' + name + '.json').then(r => { if (!r.ok) throw new Error('These results are not in this build yet (' + name + ').'); return r.json(); }).catch(e => { delete pubs[name]; throw e; }));
+// the published copy of a snapshot, whoever is looking: a screen that draws only what is published reads this one. An engine
+// that has let the visitor in makes it from the results it holds now, which may rest on files of the city's own.
+const absent = name => new Error('These results are not in this build yet (' + name + ').');
+const pubs = {}, pub = name => pubs[name] || (pubs[name] = (internal && engine.cuts ? api('cut/' + name).catch(e => { throw e.status === 404 ? absent(name) : e; }) : fetch('data/' + name + '.json').then(r => { if (!r.ok) throw absent(name); return r.json(); })).catch(e => { delete pubs[name]; throw e; }));
+// what has to be read again once an engine has let the visitor in
+const entered = [], onEnter = f => entered.push(f);
 const hav = (la1, lo1, la2, lo2) => { const p = Math.PI / 180, a = Math.sin((la2 - la1) * p / 2) ** 2 + Math.cos(la1 * p) * Math.cos(la2 * p) * Math.sin((lo2 - lo1) * p / 2) ** 2; return 2 * 6371.0088 * Math.asin(Math.sqrt(a)); };
 
 const P = {
@@ -163,11 +167,12 @@ async function loadInternal() {
   if (internal || !engine || !engine.internal) return internal;
   let list; try { list = await api('internal/files'); } catch (e) { if (e.status === 401) return false; throw e; }
   const css = await Promise.all((list.css || []).map(f => api('internal/file/' + f, { text: true }))), js = await Promise.all((list.js || []).map(f => api('internal/file/' + f, { text: true })));
-  internal = true; document.body.dataset.internal = '1'; engine.data = list.data || []; engine.published = list.published || []; engine.ask = !!list.ask;
+  internal = true; document.body.dataset.internal = '1'; engine.data = list.data || []; engine.published = list.published || []; engine.ask = !!list.ask; engine.cuts = !!list.cuts; engine.shown = list.shown || null;
   for (const name of engine.data) delete cache[name];
+  if (engine.cuts) { for (const name in pubs) delete pubs[name]; entered.forEach(f => f()); }
   css.forEach(t => { const st = document.createElement('style'); st.textContent = t; document.head.appendChild(st); });
   js.forEach((t, i) => { const sc = document.createElement('script'); sc.textContent = t + '\n//# sourceURL=internal/' + list.js[i]; document.head.appendChild(sc); });
   return true;
 }
-return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, hav, icon, addBase, snapshot, depthPicture, splitter, BASE, WATER, MAP_CREDIT, api, auth, signIn, signOut, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; }, get who() { return held('cs-who'); } };
+return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, onEnter, hav, icon, addBase, snapshot, depthPicture, splitter, BASE, WATER, MAP_CREDIT, api, auth, signIn, signOut, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; }, get who() { return held('cs-who'); } };
 })();

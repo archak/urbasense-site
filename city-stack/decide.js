@@ -483,11 +483,12 @@ const tie = s => s.replace(/(\d) (km\/h|cm|mm|min|minutes|s|lakh|crore)\b/g, '$1
 const ward = id => { const i = D.wards.wards.findIndex(w => w.id === id), q = Z.filter(z => z.ward === id), n = q.reduce((s, z) => s + z.mpop, 0); return i < 0 || !n ? null : { name: wardName(id), geom: D.wards.geom[i], at: [0, 1].map(c => q.reduce((s, z) => s + z.pt[c] * z.mpop, 0) / n) }; };
 function say(t, d) {
   if (!t.lead) return; const k = { esc, nfi, pct, people, Z, pop, tot, gradeOf, pub: CS.pub, ward }; let r = null; try { r = t.lead.say(k, d); } catch (e) { console.error(e); }
-  const was = EG[t.id]; if (was && was.data !== d && DRAWN === t.id) DRAWN = null;          // new figures for the finding that is lit: its layer is drawn again
+  const was = EG[t.id]; if (was && was.data !== d && DRAWN === t.id && JSON.stringify(was.data) !== JSON.stringify(d)) DRAWN = null;          // new figures for the finding that is lit: its layer is drawn again
   if (r) { EG[t.id] = { text: tie(r[0]), grade: r[1], data: d, show: t.lead.show && (() => t.lead.show(k, d)) }; MISSING.delete(t.id); } else if (!EG[t.id]) MISSING.add(t.id);
   drawHome();
 }
-function leads() { if (!S) return; EXTRA.filter(t => t.lead && !EG[t.id] && !READ.has(t.id)).forEach(t => { READ.add(t.id); (t.lead.pub ? CS.pub : H.load)(t.lead.file).then(d => say(t, d)).catch(e => { console.error(e); MISSING.add(t.id); drawHome(); }); }); }
+function leads(again) { if (!S) return; EXTRA.filter(t => t.lead && (again ? READ.has(t.id) : !EG[t.id] && !READ.has(t.id))).forEach(t => { READ.add(t.id); (t.lead.pub ? CS.pub : H.load)(t.lead.file).then(d => say(t, d)).catch(e => { console.error(e); MISSING.add(t.id); drawHome(); }); }); }
+CS.onEnter(() => leads(true));
 // the parts of Home that fill in as findings arrive; what has not changed is left alone, so a reader's focus stays put
 const put = (e, html) => { if (e && e._html !== html) { e.innerHTML = html; e._html = html; } };
 function drawHome() {
