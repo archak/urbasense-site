@@ -6,7 +6,7 @@ window.Decide = (() => {
 const { $, $$, esc, nfi, pct, people, hav, icon } = CS;
 let H, D, S, ANS, Z, pop, tot, map, baseL, canvas, deco, marks, tip, lineLayer, openLayer, xlayer, xsvg, zones = [], hover = null, P = [], grid = null, fitted = false, cache = {}, RUN = 0, zonesShown = true, viewKey = 'city', lastFit = null;
 const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null, x: {} };
-const SEQ = ['#cfe3fb', '#8dbdf2', '#3f8fe8', '#1c62bd', '#0d3a78'], NEED = ['#f3f1ec', '#fbd9b5', '#f5a55b', '#d9691a', '#93400a'], GRADE = { A: '#0d6b3a', B: '#4c9a52', C: '#c9a227', D: '#d9691a', E: '#b3261e' }, NONE = '#e4e7ea';
+const SEQ = ['#cfe3fb', '#8dbdf2', '#3f8fe8', '#1c62bd', '#0d3a78'], NEED = ['#f3f1ec', '#fbd9b5', '#f5a55b', '#d9691a', '#93400a'], GRADE = { A: '#0d6b3a', B: '#4c9a52', C: '#c9a227', D: '#d9691a', E: '#b3261e' }, NONE = '#e4e7ea', GAIN = '#12a06a';
 const TASKS = [
   ['plan', 'Test a plan', 'Test a plan before it is built', 'Open a metro line, add buses or speed them up, and see who gains.'],
   ['rank', 'Rank the lines', 'Which line should open first?', 'The planned metro lines, ranked by what each does for residents.'],
@@ -357,8 +357,9 @@ function render() {
 // page has already read. A question in another file names the data file and the words, lead: { file, say(k, data) }, where
 // say() returns [finding, grade], the ones its own screen opens with. Home reads those files the first time it is shown.
 // A finding Home opens with is also drawn on its map, one at a time: lead.show(k, data) returns what to draw (home-map.js).
-const HEAD = ['safety', 'monsoon', 'buses', 'rank', 'gaps', 'metro', 'plan'], MISSING = new Set(), READ = new Set(); let LIT = null, DRAWN = null, UP = false;
-// Home opens with the first four of these that are in this build and do not rest on sample data
+const HEAD = ['metro', 'plan', 'buses', 'monsoon', 'rank', 'gaps'], MISSING = new Set(), READ = new Set(); let LIT = null, DRAWN = null, UP = false;
+// Home opens with the first four of these that are in this build and do not rest on sample data. Good news stands first:
+// what the metro has done, then what finishing it would do.
 const heads = () => HEAD.filter(id => taskOf(id) && !MISSING.has(id) && (EG[id] || {}).grade !== 'demo').slice(0, 4);
 // a number stays on the line with its unit
 const tie = s => s.replace(/(\d) (km\/h|cm|mm|min|minutes|s|lakh|crore)\b/g, '$1\u00a0$2').replace(/min (\d\d)/g, 'min\u00a0$1');
@@ -386,13 +387,20 @@ function drawHome() {
 function home() {
   const order = Z.map((z, i) => i).sort((a, b) => Z[b].gap - Z[a].gap).slice(0, 20), res = order.reduce((s, i) => s + Z[i].pop, 0);
   const Rm = ANS.metro.h.BKC, rk = planned().map(l => ({ l, save: ANS.rank.h.BKC[l.id].s10 })).sort((a, b) => b.save - a.save)[0];
-  const built = (id, text, show) => { EG[id] = { text: tie(text), grade: 'good', show }; };
-  const stop = s => [s[1], s[2]], track = l => ({ at: l.stations.map(stop), color: l.color }), stage = { open: 'open today', building: 'under construction', proposed: 'proposed' };
-  built('rank', `Of the planned metro lines, ${esc(rk.l.short)} does most on its own: <b>${people(rk.save)} residents</b> would save 10 minutes or more to BKC.`, () => { const l = rk.l, ends = [l.stations[0], l.stations[l.stations.length - 1]], b = S.hubs.find(h => h.id === 'BKC'), to = [b.lat, b.lon];
-    return { title: `${l.short}, ${stage[l.status]}`, key: [[l.color, l.name, 'line'], ['#fff', `${b.name} (${b.id})`, 'hubsw']], lines: [track(l)], dots: [{ at: to, r: 6, color: '#fff', edge: '#f0562b' }].concat(l.stations.map(s => ({ at: stop(s), r: 1.5, color: '#fff', edge: 'none' }))), names: ends.map(s => ({ at: stop(s), r: 5, html: esc(s[0]) })).concat({ at: to, r: 8, html: `<b>${esc(b.name)}</b>` }) }; });
+  const built = (id, text, show) => { EG[id] = { text: tie(text), grade: 'good', show }; MISSING.delete(id); };
+  const stop = s => [s[1], s[2]], track = l => ({ at: l.stations.map(stop), color: l.color }), halts = L => L.flatMap(l => l.stations.map(s => ({ at: stop(s), r: 1.5, color: '#fff', edge: 'none' })));
+  // the place these findings measure trips to, marked the same way in each
+  const b = S.hubs.find(h => h.id === 'BKC'), to = [b.lat, b.lon], hub = { dot: { at: to, r: 6, color: '#fff', edge: '#f0562b' }, name: { at: to, r: 8, html: `<b>${esc(b.name)}</b>` }, key: ['#fff', `${b.name} (${b.id})`, 'hubsw'] };
+  // some lines, with the areas they bring within 45 minutes: the very areas whose residents the finding counts
+  const brings = (title, L, before, after) => { const near = Z.map((z, i) => i).filter(i => before(i) > 45 && after(i) <= 45);
+    return { title, key: [[GAIN, 'Newly within 45 minutes of BKC'], hub.key], areas: near.map(i => ({ geom: D.ewards.geom[i], color: GAIN })), lines: L.map(track), dots: [hub.dot].concat(halts(L)), names: [hub.name].concat(L.map(l => ({ at: stop(l.stations[l.stations.length >> 1]), r: 5, html: esc(l.short) }))) }; };
+  const open = S.lines.filter(l => l.status === 'open'), t0 = bytes(ANS.nometro.BKC), t1 = bytes(ANS.today.BKC);
+  built('metro', `The ${open.length} metro lines open today have brought <b>${people(Rm.in45_1 - Rm.in45_0)} more residents</b> within 45 minutes of BKC.`, () => brings('Metro lines open today', open, i => t0[i], i => t1[i]));
+  if (!EG.plan) part(maskOf(building())).then(F => { const R = answer(F.c[0], 'BKC'), L = building();
+    built('plan', `Finishing the ${L.length} metro lines under construction would bring <b>${people(R.in45_1 - R.in45_0)} more residents</b> within 45 minutes of BKC.`, () => brings('Metro lines under construction', L, R.today, i => R.today(i) - R.saved(i))); drawHome(); }).catch(e => { console.error(e); MISSING.add('plan'); drawHome(); });
+  built('rank', `Of the planned metro lines, ${esc(rk.l.short)} does most on its own: <b>${people(rk.save)} residents</b> would save 10 minutes or more to BKC.`, () => { const l = rk.l, ends = [l.stations[0], l.stations[l.stations.length - 1]];
+    return { title: `${l.short}, ${{ building: 'under construction', proposed: 'proposed' }[l.status]}`, key: [[l.color, l.name, 'line'], hub.key], lines: [track(l)], dots: [hub.dot].concat(halts([l])), names: ends.map(s => ({ at: stop(s), r: 5, html: esc(s[0]) })).concat(hub.name) }; });
   built('gaps', `<b>${people(res)} residents</b> live in the 20 areas where service lags density most.`, () => ({ title: 'The 20 areas where service lags density most', areas: order.map(i => ({ geom: D.ewards.geom[i], color: NEED[3] })) }));
-  built('metro', `The open lines put <b>${people(Rm.in45_1 - Rm.in45_0)} more residents</b> within 45 minutes of BKC.`, () => ({ title: 'Metro lines open today', lines: S.lines.filter(l => l.status === 'open').map(track) }));
-  if (!EG.plan) part(maskOf(building())).then(F => { built('plan', `Finishing the lines under construction brings <b>${people(F.c[0].h.BKC.in45 - ANS.base.h.BKC.in45)} more residents</b> within 45 minutes of BKC.`, () => ({ title: 'Metro lines under construction', lines: building().map(track) })); drawHome(); }).catch(e => console.error(e));
   // every question, in its groups, set in two columns of about the same length
   const soon = SOON.filter(x => !taskOf(x.id)), rows = GROUPS.map(g => [g[1], ALL().filter(x => x.group === g[0]), soon.filter(x => x.group === g[0])]).filter(g => g[1].length + g[2].length);
   const len = l => l.reduce((n, g) => n + g[1].length + g[2].length, 0); let cut = rows.length;

@@ -5,11 +5,10 @@
 Decide.register({
   id: 'safety', group: 'roads', icon: 'safety', short: 'Road safety', metro: false,
   title: 'Where should road-safety work start?',
-  blurb: 'The corridors and junctions with most road deaths, and a check of every stretch of main road.',
-  lead: { file: 'safety', say(k, S) { const P = S.published, n = P.junctions.filter(j => j.meets).length;
-    return [`<b>${k.nfi(P.deaths)} people</b> were killed on the city's roads from ${P.years[0]} to ${P.years[P.years.length - 1]}${n ? `, and ${n} junction${n > 1 ? 's' : ''} had ${S.rule.deaths} or more deaths${n > 1 ? ' each' : ''}` : ''}.`, k.gradeOf(P)]; },
-    show(k, S) { const P = S.published, all = P.junctions.filter(j => j.meets).sort((a, b) => b.deaths - a.deaths), J = all.filter(j => j.lat != null), lost = all.length - J.length; if (!J.length) return null;
-      return { title: `Junctions with ${S.rule.deaths} or more deaths, ${P.years[0]} to ${P.years[P.years.length - 1]}`, key: lost ? [['', `${lost} more not found on the map`]] : [], dots: J.map(j => ({ at: [j.lat, j.lon], r: 6, color: '#b3261e' })), names: J.map(j => ({ at: [j.lat, j.lon], r: 6, html: `${k.esc(j.name)}<br><b>${j.deaths} killed</b>` })) }; } },
+  blurb: 'The corridors and junctions to put right first, and a check of every stretch of main road.',
+  // Home says where to start; the deaths behind it are the first thing on the question's own screen
+  lead: { file: 'safety', say(k, S) { const P = S.published, J = P.junctions.filter(j => j.meets).length, n = J || P.corridors.length, s = n > 1 ? 's' : '';
+    return [`<b>${n} ${J ? 'junction' : 'corridor'}${s}</b> stand${s ? '' : 's'} out in the police record for ${P.years[0]} to ${P.years[P.years.length - 1]} as the place${s} to start.`, k.gradeOf(P)]; } },
   async run(k) {
     const { esc, nfi, pct, state: st, L } = k;
     const S = await k.load('safety'); if (!k.alive()) return;

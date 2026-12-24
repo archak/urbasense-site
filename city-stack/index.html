@@ -175,13 +175,13 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 /* the first screen is the city: its map across the top, the question box over the map's left side, the findings beside it */
 .hero{--hh:max(56vh,440px);display:grid;grid-template-columns:minmax(0,1fr) clamp(380px,29vw,480px);background:var(--panel);border-bottom:1px solid var(--line)}
 .hero-map{grid-area:1/1;position:relative;min-height:var(--hh);isolation:isolate;overflow:hidden;background:var(--map-bg)}
-#hmap{position:absolute;inset:0;z-index:0}#hmap .leaflet-control-attribution{padding:1px 6px;border-radius:0 0 0 6px}
-#hmap-key{left:auto;right:12px;bottom:76px;max-width:212px;z-index:2;text-wrap:balance}#hmap-key .t{line-height:1.3;margin-bottom:3px}#hmap-key .sw.dot{width:12px;height:12px;border-radius:50%}#hmap-key .sw.line{height:5px;border:0}#hmap-key .muted{font-size:11.5px;line-height:1.35;margin-top:2px}
+#hmap{position:absolute;inset:0}#hmap .leaflet-control-attribution{padding:1px 6px;border-radius:0 0 0 6px}
+#hmap-key{left:auto;right:12px;bottom:76px;max-width:212px;z-index:1001;text-wrap:balance}#hmap-key .t{line-height:1.3;margin-bottom:3px}#hmap-key .sw.dot{width:12px;height:12px;border-radius:50%}#hmap-key .sw.line{height:5px;border:0}#hmap-key .muted{font-size:11.5px;line-height:1.35;margin-top:2px}
 .hero-ask{grid-area:1/1;align-self:start;z-index:3;width:min(384px,48%);max-height:calc(var(--hh) - 64px - 28px);margin:16px 0 0 24px;padding:18px 20px 14px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(15,28,46,.08),0 10px 30px rgba(15,28,46,.16)}
 .hero h1{font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
 .hero .lede{font-size:14.5px;line-height:1.45;margin-top:7px}.hero .lede a{display:none}
 /* what the lit finding draws on the map. The base map is light in either theme, so the colours here are fixed */
-#hmap-over{position:absolute;inset:0;z-index:1;pointer-events:none}#hmap-over>svg,#hmap-over>canvas{position:absolute;left:0;top:0}
+#hmap-over{position:absolute;inset:0;z-index:900;pointer-events:none}#hmap-over>svg,#hmap-over>canvas{position:absolute;left:0;top:0}
 #hmap-over .area{fill-opacity:.58;stroke-width:1.2;stroke-linejoin:round}#hmap-over .line{fill:none;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}#hmap-over .under{stroke:#fff;stroke-width:9}
 #hmap-over circle{stroke-width:2}#hmap-over text{font:700 12px var(--font-d);fill:#fff;text-anchor:middle}#hmap-over .lead{stroke:#0f1c2e;stroke-opacity:.6;fill:none}
 .nm{position:absolute;left:0;top:0;width:max-content;max-width:190px;font:600 12px/1.25 var(--font-b);color:#0f1c2e;text-wrap:balance;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff,0 0 5px #fff}.nm.west{text-align:right}.nm.mid{text-align:center}.nm b{font-weight:700;white-space:nowrap}
@@ -417,7 +417,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 <main id="main">
   <section class="view on" id="v-home"><div class="hero">
     <div class="hero-ask"><h1>What do you need to decide?</h1><p class="lede"><span>Each answer comes with the numbers behind it and how far to trust it. </span><a href="#plan" data-tour>Take the one-minute tour</a></p>
-      <form class="ask" id="ask" role="search" autocomplete="off"><label for="ask-q">Ask in your own words</label><div class="ask-row"><input type="search" id="ask-q" maxlength="160" placeholder="Where will it flood?" enterkeyhint="go"><button class="btn pri" type="submit" aria-label="Find the answer" title="Find the answer" data-icon="arrow"></button></div><div class="ask-out" id="ask-out" role="status" hidden></div><div class="ask-eg" id="ask-eg"></div><p class="ask-how">This box matches your words to one of the questions below and opens it with your settings. It does not write answers of its own.</p></form></div>
+      <form class="ask" id="ask" role="search" autocomplete="off"><label for="ask-q">Ask in your own words</label><div class="ask-row"><input type="search" id="ask-q" maxlength="160" placeholder="What has the metro done?" enterkeyhint="go"><button class="btn pri" type="submit" aria-label="Find the answer" title="Find the answer" data-icon="arrow"></button></div><div class="ask-out" id="ask-out" role="status" hidden></div><div class="ask-eg" id="ask-eg"></div><p class="ask-how">This box matches your words to one of the questions below and opens it with your settings. It does not write answers of its own.</p></form></div>
     <div class="hero-map"><div id="hmap" role="img" aria-label="Map of the city"></div><div id="hmap-over" aria-hidden="true"></div><div class="legend" id="hmap-key" aria-hidden="true" hidden></div></div>
     <section class="heads" aria-labelledby="heads-h"><div class="heads-h"><h2 id="heads-h">Findings to start with</h2><span class="hint">Choose one to see it on the map</span></div><div class="hd-list" id="heads"></div></section>
   </div><div class="home">
