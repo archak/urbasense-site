@@ -249,7 +249,12 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .dc-switch a.on{background:var(--navy);color:#fff}.dc-switch a:not(.on):hover{border-color:var(--line);color:var(--ink)}
 #dc-q{padding:16px 18px 4px}#dc-q h2{font-size:24px;line-height:1.15}
 #dc-find{padding:10px 18px 0}#dc-find:empty{display:none}
-#dc-in{padding:12px 18px 4px;display:flex;flex-direction:column;gap:12px}
+#dc-in{padding:12px 18px 4px;display:flex;flex-direction:column;gap:12px}#dc-in:empty{display:none}
+/* where trips are measured to: the finding and the map turn on it, so it stands under the question and stands out */
+#dc-to{padding:8px 18px 2px}#dc-to:empty{display:none}
+label.to{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 8px 8px 12px;border:1.5px solid var(--link);border-radius:10px;background:var(--info-bg);color:var(--ink);font-size:14.5px;font-weight:700;cursor:pointer}
+label.to span{display:flex;align-items:center;gap:8px;white-space:nowrap}label.to svg{flex:none;color:var(--link)}
+label.to select{flex:1 1 200px;width:auto;min-width:0;padding:8px 10px;border-color:var(--link);border-radius:8px;font-size:15px;font-weight:700;text-overflow:ellipsis;cursor:pointer}
 #dc-legend{left:auto;right:10px;bottom:calc(26px + var(--foot,0px))}
 .num{font-family:var(--font-b);font-variant-numeric:tabular-nums}.tbl th{font-family:var(--font-b)}
 #dc-out{padding:12px 18px 28px;display:flex;flex-direction:column;gap:14px}
@@ -330,6 +335,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
   /* the finding comes first: the row that changes the question, the question, its finding, then the map */
   .dc-switch{order:0;position:static;background:var(--panel)}
   #dc-q{order:1;background:var(--panel);padding:12px 14px 10px}#dc-q h2{font-size:21px}#dc-find{order:2;background:var(--panel);padding:0 14px 14px}
+  #dc-to{order:1;background:var(--panel);padding:0 14px 12px}label.to select{font-size:16px}
   #dc-mapbox{order:3;height:42vh;min-height:290px;position:sticky;top:0;z-index:20;flex:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
   #dc-in{order:4;background:var(--panel);padding:10px 14px 6px}#dc-out{order:5;background:var(--panel);padding:10px 14px 28px}
   body.findhid #dc-strip{display:block}#dmap .leaflet-control-zoom{display:none}
@@ -451,6 +457,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
     <div class="dc-panel" id="dc-panel">
       <nav class="dc-switch" id="dc-switch" aria-label="Decisions"></nav>
       <div id="dc-q"></div>
+      <div id="dc-to"></div>
       <div id="dc-find"></div>
       <div id="dc-in"></div>
       <div id="dc-out"></div>
