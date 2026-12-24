@@ -24,6 +24,20 @@ const tide = q => /\blow (tide|water)\b|ओहोटी/.test(q) ? 'low' : /\bhi
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const month = q => { const g = q.match(/(?:\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?\b(20[23]\d)\b/); return g ? g[2] * 12 + (g[1] ? MONTHS.findIndex(n => n.toLowerCase().startsWith(g[1])) : 11) : null; };
 
+// The road projects, the wider roads and the planned lines a question names, by the words of their own names; every road
+// project where it speaks of them all. The list comes with the city's data, so no project is named here.
+const DULL = /^(the|and|of|to|a|new|road|roads|link|sea|tunnel|tunnels|bridge|flyover|connector|cable|stayed|phase|extension|express|highway|marg|junction|line|metro|rail|\d)$/;
+function named(q) {
+  const X = window.Whole && window.Whole.data, W = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), said = new Set(W(q)), out = { roads: [], widen: [], lines: [] }, say = []; if (!X) return null;
+  const own = s => W(s).filter(w => !DULL.test(w)), has = list => list.length > 0 && list.every(w => said.has(w)), hit = r => has(own(r.name).length > 1 ? own(r.name) : W(r.name)) || has(own(r.id));
+  for (const kind of ['roads', 'widen']) { const got = X[kind].filter(r => r.case && hit(r)), full = r => (has(W(r.name)) ? W(r.name).length : 0);
+    // of two projects with one name between them, the one whose whole name was said, and the longer of those
+    for (const r of got) if (!got.some(o => o !== r && own(o.name).join() === own(r.name).join() && (full(o) > full(r) || (full(o) === full(r) && got.indexOf(o) < got.indexOf(r))))) { out[kind].push(r.id); say.push((kind === 'widen' ? 'one more lane each way on ' : 'the ') + r.name); } }
+  for (const m of q.matchAll(/\b(?:line|metro)\s*(\d{1,2}\s?[ab]?)\b/g)) { const n = m[1].replace(/\s/g, ''), r = X.transit.find(t => t.case && W(t.name).slice(0, 3).join(' ') === 'metro line ' + n); if (r && !out.lines.includes(r.id)) { out.lines.push(r.id); say.push(r.name); } }
+  if (!say.length && /\b(all|every|each)\b.{0,24}\b(roads?|tunnels?|bridges?)\b|\broad projects\b/.test(q)) { out.roads = X.roads.filter(r => r.case).map(r => r.id); say.push('every road project'); }
+  return say.length ? [out, say.join(' and ')] : null;
+}
+
 // One rule for each place a question can land. words: [pattern, weight]. set(q) gives the settings and a phrase that
 // says what was understood. A rule whose screen is not in this build is skipped.
 const RULES = [
@@ -34,8 +48,10 @@ const RULES = [
     set(q) { const p = period(q); return p && p[0] !== 'night' ? [{ per: p[0] }, p[1]] : [{}, '']; } },
   { to: 'sim', not: /\bhow many\b/, words: [[/\b(simulat\w+|adaptive|responsive signals?|smart signals?)\b/, 4], [/\b(signals?|traffic lights?)\b/, 1]], set: () => [{}, ''] },
   { to: 'plan', words: [[/\b(add|adding|more|extra|additional|increase)\b.{0,24}\bbus(es)?\b/, 4], [/\b(bus )?fleet\b/, 3], [/\bwhat if\b/, 2], [/\b(test|try|compare) (a |the |my )?plans?\b/, 4], [/\bopen(ing|s)? (a |the |another )?(new |planned )?(metro )?lines?\b/, 3],
-      [/\b(speed(ing)? up|faster) (the )?bus(es)?\b/, 4], [/\b(bus lanes?|bus priority)\b/, 2], [/\b(under construction|committed lines?)\b/, 2]],
-    set(q) { const h = hub(q); return h ? [{ hub: h[0] }, `trips to ${h[2]}`] : [{}, '']; } },
+      [/\b(speed(ing)? up|faster) (the )?bus(es)?\b/, 4], [/\b(bus lanes?|bus priority)\b/, 2], [/\b(under construction|committed lines?)\b/, 2],
+      [/\b(what (would|will|does|do|if|happens)|how (much )?(would|will|does)|effect|impact|difference|benefit)\b.{0,60}\b(tunnels?|flyovers?|bridges?|sea ?links?|coastal road|link roads?|connectors?|freeway|road projects?|metro line \d+\w?)\b/, 5],
+      [/\b(widen(ed|ing)?|one more lane|(an )?(extra|another|additional) lane|more lanes)\b/, 4]],
+    set(q) { const h = hub(q), n = named(q), o = {}, say = []; if (n) { o.on = n[0]; say.push(n[1]); } if (h) { o.hub = h[0]; say.push(`trips to ${h[2]}`); } return [o, say.join(', for ')]; } },
   { to: 'rank', words: [[/\b(which|what) (metro )?(line|corridor)\b/, 3], [/\b(rank(ing|ed)?|priorit\w+|sequence|phasing)\b/, 2], [/\b(open|build|fund|finish|complete)(ed)? first\b/, 3], [/\b(planned|proposed|new) (metro )?lines\b/, 2], [/\bfirst\b/, 1]],
     set(q) { const h = hub(q); return h ? [{ hub: h[0] }, `trips to ${h[2]}`] : [{}, '']; } },
   { to: 'site', words: [[/\b(site|plot|parcel|address|campus|location)\b/, 2], [/\b(well[- ])?connect(ed|ivity)\b/, 2], [/\baccessib\w+\b/, 2], [/\bwhere (to|should we|can we) (build|locate|put|site)\b/, 3], [/\bis (this|that|the) (place|site|area)\b/, 3], [/\b(hospital|school|college|office|housing|market)\b/, 1]], set: () => [{}, ''] },

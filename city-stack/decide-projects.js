@@ -38,7 +38,7 @@ window.Decide.register({
     } },
 
   async run(k) {
-    const d = await k.pub('register'); if (!k.alive()) return;
+    const [d] = await Promise.all([k.pub('register'), k.plan.read()]); if (!k.alive()) return;
     const { $, $$, esc, L, map } = k, st = k.state, now = today(d), phone = matchMedia('(max-width:820px)').matches, sets = Object.keys(SETS).filter(g => d.rows.some(r => r.group === g));
     if (!sets.includes(st.set)) st.set = 'all';
     const plans = st.set === 'plans', mine = d.rows.filter(r => (st.set === 'all' ? r.group !== 'plans' : r.group === st.set)), S = (r, m) => T.state(r, m, now);
@@ -71,13 +71,16 @@ window.Decide.register({
       return (one.length > 1 ? 'Sources: ' : 'Source: ') + one.map(s => (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.by)}</a>` : esc(s.by))).join('; ') + '.'; };
     const brief = s => String(s || '').replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]+(?= \d{4})/g, '$1');          // for the note's table, where each row has one line
     const stop = s => (s ? esc(s) + (/[.?!]$/.test(s) ? ' ' : '. ') : '');
+    // the switches of Test a plan, on the same projects: on here is on there. One that has none says why
+    const sw = r => { const q = r.status !== 'open' && k.plan.of(r.id); return !q ? '' : q.r.case ? `<div class="pj-do"><button type="button" class="swt" data-sw="${esc(r.id)}" role="switch" aria-checked="${k.plan.on(r.id)}" aria-label="${esc(r.name)} in the plan"><i></i>In the plan</button><span>${k.plan.say(r.id)}</span></div>` : `<p>It has no switch: ${esc(q.r.why_not)}.</p>`; };
+    const inPlan = () => { const w = k.plan.words; return w ? `<div class="pj-plan"><p><b>In the plan:</b> ${esc(w)}.</p><a class="btn pri" href="#plan">See the whole effect</a></div>` : ''; };
     const item = r => `<div class="pj" data-id="${esc(r.id)}"><button type="button"><i class="pj-i" role="img" style="--c:${SETS[r.group][1]}"></i><b>${esc(r.name)}</b><span class="num">${r.status !== 'open' && r.target ? T.words(r.target.on) : r.opened ? T.words(r.opened.on) : r.ends || r.start ? T.words((r.ends || r.start).on) : ''}</span></button>
-      <p>${stop(r.agency)}${stop(r.place)}${stop(r.note)}${r.ends ? `From ${T.words(r.start.on)} to ${T.words(r.ends.on)}. ` : ''}${r.likely ? `A later report gives ${T.words(r.likely.on)} (${r.likely.url ? `<a href="${esc(r.likely.url)}" target="_blank" rel="noopener">${esc(r.likely.by)}</a>` : esc(r.likely.by)}). ` : ''}${src(r)}</p></div>`;
+      <p>${stop(r.agency)}${stop(r.place)}${stop(r.note)}${r.ends ? `From ${T.words(r.start.on)} to ${T.words(r.ends.on)}. ` : ''}${r.likely ? `A later report gives ${T.words(r.likely.on)} (${r.likely.url ? `<a href="${esc(r.likely.url)}" target="_blank" rel="noopener">${esc(r.likely.by)}</a>` : esc(r.likely.by)}). ` : ''}${src(r)}</p>${sw(r)}</div>`;
     const done = mine.filter(r => r.status === 'open').sort((a, b) => (b.opened ? T.month(b.opened.on) : 0) - (a.opened ? T.month(a.opened.on) : 0) || a.name.localeCompare(b.name)), none = mine.filter(r => r.status !== 'open' && !r.target);
     const fold = (id, t, list) => (list.length ? `<details class="fold pj-fold" id="${id}"${st[id] ? ' open' : ''}><summary>${t} (${k.nfi(list.length)})</summary><div class="pjs">${list.map(item).join('')}</div></details>` : '');
     const F = { text: finding(st.at) };
     k.finding(F.text);
-    k.out(`<div id="pj-top"></div>` + (plans ? `<div class="pjs">${none.concat(done).map(item).join('')}</div>` : (D.length ? `<h4>Due to open</h4><div class="pjs">${D.map(item).join('')}</div>` : '') + fold('pj-none', 'No date given yet', none) + fold('pj-done', 'Open already', done)) +
+    k.out(`<div id="pj-top"></div><div id="pj-plan">${plans ? '' : inPlan()}</div>` + (plans ? `<div class="pjs">${none.concat(done).map(item).join('')}</div>` : (D.length ? `<h4>Due to open</h4><div class="pjs">${D.map(item).join('')}</div>` : '') + fold('pj-none', 'No date given yet', none) + fold('pj-done', 'Open already', done)) +
       k.basis(d.prov) + k.rel(d.reliability.grade, esc(d.reliability.why), '') + k.checks(d.checks) + k.actions(), null, {
       get title() { return plans ? 'Programmes and studies' : st.at > now ? `What opens by the end of ${T.name(st.at)}` : 'What opens, and when'; }, get finding() { return k.plain(F.text); },
       get table() { return [['Project', 'Agency', plans ? 'Date' : 'Target date', 'Source', plans ? 'State' : st.at > now ? 'By then' : 'State'], (plans ? none.concat(done) : D).map(r => { const s = r.target || r.opened || r.ends || r.start || (r.links || [])[0] || {}; return [r.name, r.agency, brief(r.target ? T.words(r.target.on) : when(r)), brief(s.by), plans ? WORD[r.status] : S(r, st.at) === 'open' ? 'Due to open' : WORD[S(r, st.at)]]; })]; },
@@ -143,6 +146,7 @@ window.Decide.register({
       if (bar && on && !fromMap) bar.set(T.month(on.on)); look(st.at);
     }
     $$('.pj > button').forEach(b => { b.onclick = () => pick(b.parentNode.dataset.id); });
+    $$('.swt').forEach(b => { b.onclick = () => { k.plan.set(b.dataset.sw, !k.plan.on(b.dataset.sw)); $$('.swt').forEach(e => e.setAttribute('aria-checked', k.plan.on(e.dataset.sw))); $('#pj-plan').innerHTML = inPlan(); }; });
 
     const num = f => r => (r[f] ? T.month(r[f].on) : null), [start, target, opened, likely, ends] = ['start', 'target', 'opened', 'likely', 'ends'].map(num);
     const bar = k.timeline({ label: 'Month', from, to, at: st.at, now, groups: Object.fromEntries(sets.map(g => [g, [SETS[g][0], SETS[g][1]]])), room: () => (matchMedia('(max-width:820px)').matches ? 34 : Math.max(92, Math.min(118, Math.round(innerHeight * 0.15)))),

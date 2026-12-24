@@ -5,10 +5,10 @@ window.Decide = (() => {
 'use strict';
 const { $, $$, esc, nfi, pct, people, hav, icon } = CS;
 let H, D, S, ANS, Z, pop, tot, map, baseL, canvas, deco, marks, tip, lineLayer, openLayer, xlayer, xsvg, zones = [], hover = null, P = [], grid = null, fitted = false, cache = {}, RUN = 0, zonesShown = true, viewKey = 'city', lastFit = null;
-const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', mine: 'BKC', custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null, x: {} };
+const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', mine: 'BKC', roads: new Set(), widen: new Set(), keep: [], view: null, part: 'roads', open: null, custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null, x: {} };
 const SEQ = ['#cfe3fb', '#8dbdf2', '#3f8fe8', '#1c62bd', '#0d3a78'], NEED = ['#f3f1ec', '#fbd9b5', '#f5a55b', '#d9691a', '#93400a'], GRADE = { A: '#0d6b3a', B: '#4c9a52', C: '#c9a227', D: '#d9691a', E: '#b3261e' }, NONE = '#e4e7ea', GAIN = '#12a06a';
 const TASKS = [
-  ['plan', 'Test a plan', 'Test a plan before it is built', 'Open a metro line, add buses or speed them up, and see who gains.'],
+  ['plan', 'Test a plan', 'Test a plan before it is built', 'Switch on a metro line, a tunnel, a bridge or more buses, and read the whole effect on one sheet.'],
   ['rank', 'Rank the lines', 'Which line should open first?', 'The planned metro lines, ranked by what each does for residents.'],
   ['site', 'Check a site', 'Is this site well connected?', 'Tap any place for a graded report, today and after committed lines open.'],
   ['gaps', 'Find the gaps', 'Which areas are underserved?', 'Where many people live but service is thin, as a priority list.'],
@@ -28,14 +28,14 @@ const EXT = {};
 function extend(id, x) { EXT[id] = Object.assign(EXT[id] || {}, x); }
 // A question typed on Home lands on a screen with its settings. settingsFor() merges settings into what a screen reads from
 // its state; asked() keeps what was typed, to show above the answer until the reader moves to another question.
-function settingsFor(id, o) { const t = taskOf(id); if (!t || !o) return; if (BUILTIN.includes(t)) { if (o.hub && S && S.hubs.some(h => h.id === o.hub)) ST.hub = ST.mine = o.hub; } else ST.x[id] = Object.assign(ST.x[id] || {}, o); }
+function settingsFor(id, o) { const t = taskOf(id); if (!t || !o) return; if (BUILTIN.includes(t)) { if (o.hub && S && S.hubs.some(h => h.id === o.hub)) ST.hub = ST.mine = o.hub; if (id === 'plan' && o.on && S) { take({ ...o.on, bus: S.combos[0] }); ST.part = o.on.lines.length ? 'transit' : 'roads'; ST.open = o.on.lines.length ? 'lines' : o.on.roads.length ? 'roads' : 'widen'; } } else ST.x[id] = Object.assign(ST.x[id] || {}, o); }
 // the answer is in the side panel, so asking for one opens a panel that was folded away
 const unfold = () => { if (CS.side.dec.folded) CS.side.dec.open(true); };
 function asked(a) { ST.asked = a || null; ST.fresh = true; if (a) unfold(); }
 function register(t) { if (taskOf(t.id)) return; EXTRA.push(t); if (S) { try { home(); } catch (e) { console.error(e); } if (ST.task === t.id) render(); } }
 const dec8 = b => { const s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 const planned = () => S.lines.filter(l => l.status !== 'open'), building = () => S.lines.filter(l => l.status === 'building');
-const hubIdx = () => S.hubs.findIndex(h => h.id === ST.hub), hubName = () => S.hubs[hubIdx()].name;
+const hubIdx = () => S.hubs.findIndex(h => h.id === ST.hub), hubName = () => S.hubs[hubIdx()].name, hubNamed = id => (S.hubs.find(h => h.id === id) || {}).name || id;
 // Where trips are measured to: one control under the question, the same on every screen that has it. It is left standing
 // while an answer is worked out again, so a reader changing it from the keyboard keeps their place.
 function pickHub(id, list, cur, cb) {
@@ -52,6 +52,8 @@ const mins = v => nfi(v) + ' min', cap = s => s.charAt(0).toUpperCase() + s.slic
 // ---------------------------------------------------------------- the answers: worked out in the engine for every choice these screens offer
 const u8s = {}, bytes = b => u8s[b] || (u8s[b] = dec8(b));
 const maskOf = lines => lines.reduce((m, l) => { const i = ANS.planned.indexOf(l.id); return i < 0 ? m : m | 1 << i; }, 0);
+// the set of answers that holds these lines: most are worked out in every mix, and a few only alone and with every other line
+function setOf(lines) { const few = ANS.alone || [], n = lines.filter(l => few.includes(l.id)).length; return !n ? String(maskOf(lines)) : lines.length === 1 ? lines[0].id : lines.length === ANS.planned.length + few.length ? 'all' : null; }
 const parts = {}, part = m => parts[m] || (parts[m] = CS.pub('plan/' + m).catch(e => { delete parts[m]; throw e; }));
 const tops = w => w.map(x => ({ id: x[0], name: wardName(x[0]), saved: x[1] }));
 // one set of lines with one bus fleet: the trip to a destination and reach across the city, today against the change
@@ -83,55 +85,140 @@ function out(html, strip, note) { const f = FIND; FIND = ''; $('#dc-find').inner
 const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/→/g, ' to ').replace(/\s+/g, ' ').trim(); };
 
 // ---------------------------------------------------------------- 1. test a plan
-const PRESETS = [['today', 'Today'], ['metro', 'Finish the lines under construction'], ['fleet', 'BEST reaches 10,000 buses'], ['lanes', 'Bus lanes citywide'], ['air', 'Airport to airport metro'], ['all', 'All of it']];
-// what each of them sets: the lines opened, the bus fleet, the bus speed and, for the airport, where trips are measured to
-const plans = () => ({ today: [[], 0, 0], metro: [building().map(l => l.id), 0, 0], fleet: [[], 2, 0], lanes: [[], 0, 2], air: [['P8'], 0, 0, 'NMIA'], all: [planned().map(l => l.id), 2, 2] });
+const PRESETS = [['today', 'Today'], ['metro', 'Finish the lines under construction'], ['fleet', 'BEST reaches 10,000 buses'], ['lanes', 'Bus lanes citywide'], ['air', 'Airport to airport metro'], ['roads', 'Every road project'], ['all', 'All of it']];
+// the road projects that can be switched on: the ones that have been worked out
+const switchable = () => (Whole.data ? Whole.data.roads.filter(r => r.case).map(r => r.id) : []);
+// what each of them sets: the lines opened, the bus fleet, the bus speed, the road projects and, for the airport, where trips are measured to
+const plans = () => ({ today: [[], 0, 0], metro: [building().map(l => l.id), 0, 0], fleet: [[], 2, 0], lanes: [[], 0, 2], air: [['P8'], 0, 0, [], 'NMIA'], roads: [[], 0, 0, switchable()], all: [planned().map(l => l.id), 2, 2, switchable()] });
 function preset(p) {
-  const [on, fleet, speed, hub] = plans()[p]; ST.on = new Set(on); ST.fleet = fleet; ST.speed = speed;
+  const [on, fleet, speed, roads, hub] = plans()[p]; ST.on = new Set(on); ST.fleet = fleet; ST.speed = speed; ST.roads = new Set(roads); ST.widen = new Set();
   if (p !== 'all') { ST.custom.stations = []; ST.drawing = false; ST.hub = hub || ST.mine; }
 }
 // which one is on now, so a plan that is already set can be seen to be set
-const isPreset = p => { const [on, fleet, speed, hub] = plans()[p]; return !ST.custom.stations.length && ST.fleet === fleet && ST.speed === speed && ST.on.size === on.length && on.every(id => ST.on.has(id)) && (!hub || ST.hub === hub); };
-const isToday = () => ST.fleet === 0 && ST.speed === 0 && !activeLines().length;
+const only = (set, ids) => set.size === ids.length && ids.every(id => set.has(id));
+const isPreset = p => { const [on, fleet, speed, roads, hub] = plans()[p]; return !ST.custom.stations.length && ST.fleet === fleet && ST.speed === speed && only(ST.on, on) && only(ST.roads, roads || []) && !ST.widen.size && (!hub || ST.hub === hub); };
+const isToday = () => ST.fleet === 0 && ST.speed === 0 && !activeLines().length && !ST.roads.size && !ST.widen.size;
+// what the switches of this screen and of Projects by date say, as one choice
+const inList = (kind, set) => (Whole.data ? Whole.data[kind].filter(r => set.has(r.id)).map(r => r.id) : [...set]);
+const choice = () => ({ lines: planned().filter(l => ST.on.has(l.id)).map(l => l.id), roads: inList('roads', ST.roads), widen: inList('widen', ST.widen), bus: S.combos[ST.fleet * 3 + ST.speed] });
+// set the switches of one kind to what a worked-out case holds, or all of them to a choice that was kept
+function take(c, part) {
+  if (part !== 'transit') { ST.roads = new Set(c.roads); ST.widen = new Set(c.widen); }
+  if (part !== 'roads') { const b = c.bus || { f: c.fleet, v: c.kmh }, i = Math.max(0, S.combos.findIndex(x => x.f === b.f && x.v === b.v)); ST.on = new Set(c.lines); ST.fleet = Math.floor(i / 3); ST.speed = i % 3; ST.custom.stations = []; ST.drawing = false; }
+}
 function planInputs() {
-  const draw = !!(EXT.plan && EXT.plan.work), fl = [0, 1, 2].map(i => S.combos[i * 3].f), sp = [0, 1, 2].map(i => S.combos[i].v), tag = { building: 'Under construction', proposed: 'Proposed' }, n = ST.custom.stations.length;
+  const draw = !!(EXT.plan && EXT.plan.work), fl = [0, 1, 2].map(i => S.combos[i * 3].f), sp = [0, 1, 2].map(i => S.combos[i].v), tag = { building: 'Under construction', proposed: 'Proposed' }, n = ST.custom.stations.length, X = Whole.data, phone = matchMedia('(max-width:820px)').matches;
+  // the switches, in groups that open and close; a closed one says what is on in it
+  if (ST.open == null) ST.open = phone ? '' : ST.roads.size && !ST.on.size ? 'roads' : 'lines';
+  const group = (id, title, on, body, of) => `<details class="fold sw-grp" name="dc-sw" data-g="${id}"${ST.open === id ? ' open' : ''}><summary>${title}${on ? `<span class="cnt">${on}</span>` : of ? `<span class="of">${of}</span>` : ''}</summary>${body}</details>`;
+  const flip = (kind, id, on, color, name, small) => `<button class="sc-line" data-k="${kind}" data-l="${esc(id)}" aria-pressed="${on}"><i style="background:${color}"></i><span><b>${esc(name)}</b><small>${small}</small></span></button>`;
+  const due = r => [cap(r.kind), { building: 'being built', planned: 'planned' }[r.status], r.opens ? 'due ' + Timeline.words(r.opens) : 'no date yet'].join(' · ');
+  const none = X ? X.roads.concat(X.transit).filter(r => !r.case) : [];
   $('#dc-in').innerHTML = `
-    <div class="fld"><div class="lbl">Start from a common question</div><div class="chips scroll" id="dc-pre">${PRESETS.map(p => `<button class="chip" data-p="${p[0]}" aria-pressed="${isPreset(p[0])}">${p[1]}</button>`).join('')}</div></div>
-    <details class="fold" ${ST.planOpen === false ? '' : 'open'} id="dc-fold"><summary>Or build the plan yourself</summary>
-    <div class="fld"><div class="lbl">Metro lines to open</div><div class="sc-lines">${planned().map(l => `<button class="sc-line" data-l="${l.id}" aria-pressed="${ST.on.has(l.id)}"><i style="background:${l.color}"></i><span><b>${esc(l.short)}</b><small>${esc(l.name.replace(/^[^,]+,\s*/, ''))} · ${tag[l.status]}</small></span></button>`).join('')}</div></div>
+    <div class="fld"><div class="lbl">Start from a common question</div><div class="chips scroll" id="dc-pre">${PRESETS.filter(p => X || p[0] !== 'roads').map(p => `<button class="chip" data-p="${p[0]}" aria-pressed="${isPreset(p[0])}">${p[1]}</button>`).join('')}</div></div>
+    <div class="lbl sw-h">Or switch on what you want to test</div>
+    ${group('lines', 'Metro and rail lines', ST.on.size ? ST.on.size + ' on' : '', `<div class="sc-lines">${planned().map(l => flip('lines', l.id, ST.on.has(l.id), l.color, l.short, `${esc(l.name.replace(/^[^,]+,\s*/, ''))} · ${tag[l.status]}`)).join('')}</div>`, planned().length + ' to choose from')}
+    ${group('roads', 'Road projects', ST.roads.size ? ST.roads.size + ' on' : '', X ? `<div class="sc-lines">${X.roads.filter(r => r.case).map(r => flip('roads', r.id, ST.roads.has(r.id), Whole.INK, r.name, due(r))).join('')}</div>` : '<p class="hint"><b>Data not available.</b> The road projects of this city have not been worked out yet.</p>', X ? switchable().length + ' to choose from' : '')}
+    ${X && X.widen.length ? group('widen', 'One more lane each way on', ST.widen.size ? ST.widen.size + ' on' : '', `<div class="sc-lines">${X.widen.map(w => flip('widen', w.id, ST.widen.has(w.id), Whole.INK, w.name, `${nfi(w.km)} km of main road, both ways`)).join('')}</div>`, X.widen.length + ' roads') : ''}
+    ${group('bus', 'Buses', ST.fleet || ST.speed ? `${nfi(fl[ST.fleet])} at ${sp[ST.speed]} km/h` : '', `
+    <div class="fld"><div class="lbl">BEST bus fleet</div><div class="seg" id="dc-fleet">${fl.map((f, i) => `<button data-i="${i}" aria-pressed="${ST.fleet === i}">${nfi(f)}<small>${['today', 'next target', 'long-term plan'][i]}</small></button>`).join('')}</div></div>
+    <div class="fld"><div class="lbl">Average bus speed</div><div class="seg" id="dc-speed">${sp.map((v, i) => `<button data-i="${i}" aria-pressed="${ST.speed === i}">${v} km/h<small>${['today', 'some bus lanes', 'lanes citywide'][i]}</small></button>`).join('')}</div></div>`, 'Fleet and speed')}
+    ${none.length ? group('none', `Upcoming projects without a switch (${none.length})`, '', `<ul class="pts">${none.map(r => `<li><b>${esc(r.name)}:</b> ${esc(r.why_not)}.</li>`).join('')}</ul>`) : ''}
     ${draw ? `<div class="fld"><div class="lbl">A line of your own</div><div class="chips"><button class="btn${ST.drawing ? ' pri' : ''}" id="dc-draw">${icon('pen', 15)} ${ST.drawing ? 'Finish drawing' : n ? 'Add more stops' : 'Draw on the map'}</button>${n ? `<button class="btn" id="dc-undo">Undo</button><button class="btn" id="dc-wipe">Remove</button>` : ''}</div>
       <p class="hint">${ST.drawing ? 'Tap the map once for each station, in order. ' + n + ' placed.' : n ? n + ' stations on your line.' : 'Place stations by tapping the map and see who gains.'}</p>
       ${n || ST.drawing ? `<div class="two"><label class="f">Speed, ${ST.custom.kmh} km/h<input type="range" id="dc-kmh" min="15" max="60" step="1" value="${ST.custom.kmh}"></label><label class="f">A train every ${ST.custom.head} min<input type="range" id="dc-head" min="2" max="20" step="1" value="${ST.custom.head}"></label></div>` : ''}</div>` : ''}
-    <div class="fld"><div class="lbl">BEST bus fleet</div><div class="seg" id="dc-fleet">${fl.map((f, i) => `<button data-i="${i}" aria-pressed="${ST.fleet === i}">${nfi(f)}<small>${['today', 'next target', 'long-term plan'][i]}</small></button>`).join('')}</div></div>
-    <div class="fld"><div class="lbl">Average bus speed</div><div class="seg" id="dc-speed">${sp.map((v, i) => `<button data-i="${i}" aria-pressed="${ST.speed === i}">${v} km/h<small>${['today', 'some bus lanes', 'lanes citywide'][i]}</small></button>`).join('')}</div></div>
-    </details>`;
+    <div class="sw-go" id="dc-go" hidden></div>`;
   $$('#dc-pre .chip').forEach(c => c.onclick = () => { preset(c.dataset.p); render(); });
-  $$('.sc-line').forEach(b => b.onclick = () => { const id = b.dataset.l; ST.on.has(id) ? ST.on.delete(id) : ST.on.add(id); render(); });
-  $$('#dc-fleet button').forEach(b => b.onclick = () => { ST.fleet = +b.dataset.i; render(); }); $$('#dc-speed button').forEach(b => b.onclick = () => { ST.speed = +b.dataset.i; render(); });
-  pickTo(); $('#dc-fold').ontoggle = e => { ST.planOpen = e.target.open; };
+  $$('#dc-in .sc-line').forEach(b => b.onclick = () => { const id = b.dataset.l, k = b.dataset.k, set = ST[k === 'lines' ? 'on' : k]; set.has(id) ? set.delete(id) : set.add(id); ST.part = k === 'lines' ? 'transit' : 'roads'; HOLD = { at: `.sc-line[data-k="${k}"][data-l="${id}"]`, y: b.getBoundingClientRect().top }; render(); });
+  $$('#dc-fleet button').forEach(b => b.onclick = () => { ST.fleet = +b.dataset.i; ST.part = 'transit'; render(); }); $$('#dc-speed button').forEach(b => b.onclick = () => { ST.speed = +b.dataset.i; ST.part = 'transit'; render(); });
+  pickTo(); $$('#dc-in .sw-grp').forEach(d => { d.ontoggle = () => { if (d.open) ST.open = d.dataset.g; else if (ST.open === d.dataset.g) ST.open = ''; }; });
   const dr = $('#dc-draw'); if (dr) dr.onclick = () => { ST.drawing = !ST.drawing; render(); if (ST.drawing) $('#dc-mapbox').scrollIntoView({ block: 'nearest' }); };
   const u = $('#dc-undo'); if (u) u.onclick = () => { ST.custom.stations.pop(); render(); }; const w = $('#dc-wipe'); if (w) w.onclick = () => { ST.custom.stations = []; ST.drawing = false; render(); };
   const k = $('#dc-kmh'); if (k) k.onchange = e => { ST.custom.kmh = +e.target.value; render(); }; const hd = $('#dc-head'); if (hd) hd.onchange = e => { ST.custom.head = +e.target.value; render(); };
 }
-function planDescribe() { const p = [], L = activeLines().filter(l => l.id !== 'CUSTOM'); if (L.length) p.push(L.length > 3 ? L.length + ' new metro lines' : L.map(l => l.short).join(', ')); if (ST.custom.stations.length >= 2) p.push('your drawn line'); if (ST.fleet) p.push('a BEST fleet of ' + nfi(S.combos[ST.fleet * 3].f)); if (ST.speed) p.push('buses at ' + S.combos[ST.speed].v + ' km/h'); return p.length > 1 ? p.slice(0, -1).join(', ') + ' and ' + p.slice(-1) : p[0] || ''; }
+// Bring a piece of the panel to the top, clear of what stays there (the map on a phone, the list of questions on a wide screen);
+// with 'only', move it no more than that needs
+function clear(el, only) { const ph = getComputedStyle($('#dc-mapbox')).position === 'sticky', p = $(ph ? '#main' : '#dc-panel'), q = $(ph ? '#dc-mapbox' : '#dc-switch'), over = p.getBoundingClientRect().top + (parseFloat(getComputedStyle(q).top) || 0) + q.offsetHeight + (only ? 12 : 3) - el.getBoundingClientRect().top; if (!only || over > 0) p.scrollTop -= over; }
+// The switch that was just moved stays under the pointer, and keeps the keyboard's place, while the panel around it is drawn again
+let HOLD = null;
+function stay(last) { if (!HOLD) return; const e = $('#dc-in ' + HOLD.at), p = matchMedia('(max-width:820px)').matches ? $('#main') : $('#dc-panel'); if (e) { p.scrollTop += e.getBoundingClientRect().top - HOLD.y; e.focus({ preventScroll: true }); } if (last) HOLD = null; }
+// what is switched on, in words: all of it, or one kind only ('roads' or 'transit')
+function describe(which) {
+  const p = [], L = which === 'roads' ? [] : activeLines().filter(l => l.id !== 'CUSTOM'), R = which === 'transit' ? [] : inList('roads', ST.roads), W = which === 'transit' ? [] : inList('widen', ST.widen), name = (kind, id) => (Whole.caseOf(kind, id) || {}).name || id;
+  if (L.length > 3) p.push(L.length === planned().length ? 'every planned metro and rail line' : L.length + ' new metro and rail lines'); else p.push(...L.map(l => l.short));
+  if (which !== 'roads') { if (ST.custom.stations.length >= 2) p.push('your drawn line'); if (ST.fleet) p.push('a BEST fleet of ' + nfi(S.combos[ST.fleet * 3].f)); if (ST.speed) p.push('buses at ' + S.combos[ST.speed].v + ' km/h'); }
+  if (R.length > 3) p.push(R.length === switchable().length ? 'every road project' : R.length + ' road projects'); else p.push(...R.map(i => name('roads', i)));
+  if (W.length) p.push('one more lane each way on ' + Whole.list(W.map(i => name('widen', i))));
+  return Whole.list(p);
+}
+// how a choice does on every count: reach by public transport, and the worked-out case for each kind of change in it
+async function judge(ch, lines, custom) {
+  const ci = S.combos.indexOf(ch.bus), set = custom ? null : setOf(lines), R = custom ? await EXT.plan.work({ Z, pop, tot, P, hav, wardName, lines, ci, hub: ST.hub }) : set == null ? null : answer((await part(set)).c[ci], ST.hub);
+  const F = Whole.data ? Whole.find(ch, S.combos[0]) : { both: null, parts: {} }, C = {};
+  for (const [p, c] of F.both ? [['both', F.both]] : Object.entries(F.parts).map(([p, q]) => [p, q.c])) if (c) C[p] = await Whole.load(c);
+  return { R, F, C };
+}
+// the plans kept side by side, on the figures of the sheet
+const KEEP = 3, stamp = ch => JSON.stringify([ch.lines.slice().sort(), ch.roads.slice().sort(), ch.widen.slice().sort(), ch.bus.f, ch.bus.v]);
+async function compared(now) {
+  const L = ch => planned().filter(l => ch.lines.includes(l.id)), all = ST.keep.concat(ST.keep.some(q => stamp(q.ch) === stamp(now)) || isToday() ? [] : [{ ch: now, name: cap(describe()), now: true }]), J = await Promise.all(all.map(q => judge(q.ch, L(q.ch), false))), hub = esc(hubName()), T = Whole.data && Whole.data.today;
+  const of = f => J.map(j => { const v = Object.entries(j.C).map(([p, c]) => [p, f(c)]).filter(x => x[1] != null); return !v.length ? '<span class="muted">not worked out</span>' : v.length === 1 ? v[0][1] : v.map(x => `<small>${{ roads: 'Roads', transit: 'Lines and buses' }[x[0]]}</small>${x[1]}`).join(''); }), reach = f => J.map(j => (j.R ? f(j.R) : '<span class="muted">not worked out</span>'));
+  const rows = [[`Residents within 45 minutes of ${hub} by public transport`, reach(r => people(r.in45_1))], [`Average trip there by public transport`, reach(r => mins(r.hubT1))], [`Average peak drive there`, of(c => (c.drive[ST.hub] ? Whole.min1(c.drive[ST.hub].car[1]) : null))],
+    ['Residents whose drive to a job centre gets 10 minutes shorter', of(c => people(c.any.car))], ['Public transport trips a day', of(c => Whole.change(c.trips.pt - T.trips.pt))], ['Hours saved in the morning peak hour, door to door', of(c => Whole.hrs(c.gains.all.minutes_peak / 60))], ['Carbon dioxide a day from cars, two-wheelers, autos and taxis', of(c => (Math.abs(c.co2_t - T.co2_t) < 0.5 ? 'no change' : (c.co2_t < T.co2_t ? '−' : '+') + nfi(Math.abs(c.co2_t - T.co2_t)) + ' t'))]];
+  if (J.some(j => Object.values(j.C).some(c => Whole.busMore(c)))) rows.push(['Carbon dioxide a day from the buses themselves, if all ran on gas', of(c => { const b = Whole.busMore(c); return b ? (b.t < 0 ? '−' : '+') + nfi(Math.abs(b.t)) + ' t' : 'no change'; })]);
+  return `<h4>Side by side</h4><div class="tblwrap"><table class="tbl cmp" id="dc-cmp"><thead><tr><th></th>${all.map((q, i) => `<th class="r">${esc(q.name)}${q.now ? '<small>this plan</small>' : `<button data-i="${i}" aria-label="Stop comparing ${esc(q.name)}">${icon('x', 13)}</button>`}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><td>${r[0]}</td>${r[1].map(c => `<td class="r num">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
 async function plan() {
-  planInputs();
-  const tk = RUN, ci = ST.fleet * 3 + ST.speed, lines = activeLines(), custom = lines.some(l => l.id === 'CUSTOM');
-  const R = custom ? await EXT.plan.work({ Z, pop, tot, P, hav, wardName, lines, ci, hub: ST.hub }) : answer((await part(maskOf(lines))).c[ci], ST.hub);
+  planInputs(); stay(); const tk = RUN, had = Whole.data; await Whole.read(); if (tk !== RUN) return; if (!had && Whole.data) planInputs();
+  const ch = choice(), lines = activeLines(), custom = lines.some(l => l.id === 'CUSTOM'), { R, F, C } = await judge(ch, lines, custom), today = isToday(), hub = esc(hubName());
   if (tk !== RUN) return; ST.R = R;
-  const d45 = R.in45_1 - R.in45_0, who = cap(planDescribe()), today = isToday(), hub = esc(hubName());
-  const f = today ? `This is the network as it runs today. An average resident reaches the ${hub} area in ${nfi(R.hubT1)} minutes by public transport in the morning peak. Choose a change below.`
-    : d45 < 5000 && Math.round(R.hubT0) === Math.round(R.hubT1) ? `<b>${who}</b> would change little for trips to ${hub}. The average stays near ${nfi(R.hubT1)} minutes.`
-    : d45 < 5000 ? `<b>${who}</b> would cut the average trip to ${hub} from ${nfi(R.hubT0)} to ${nfi(R.hubT1)} minutes. It brings no one new within 45 minutes.`
-    : `<b>${who}</b> would bring <b>${people(d45)} more residents</b> within 45 minutes of ${hub} and cut the average trip there from ${nfi(R.hubT0)} to ${nfi(R.hubT1)} minutes.`;
-  const kp = [['Residents within 45 minutes of ' + hub, delta(R.in45_0, R.in45_1, people)], ['Average morning trip to ' + hub, delta(R.hubT0, R.hubT1, mins, false)], ['Share of the city an average resident reaches in 45 minutes', delta(R.acc0, R.acc1, pct)], ['Residents with a bus every 5 minutes within 400 m', delta(S.afreq_city[0], S.afreq_city[ci], pct)]];
-  const top = R.top, lv = today ? 'high' : custom ? 'ind' : lines.length ? 'good' : 'high';
-  const why = today ? 'These are full timetable runs, checked against published figures.' : custom ? 'A drawn line has no engineered alignment, stations or timetable.' : lines.length ? `New metro lines use a sketch model. Tested on four open lines it was within 5 minutes for ${pct(ANS.rel.within5)} of trips, and it overstates the citywide gain by about ${ANS.rel.overstate}%.` : 'Bus changes are full timetable runs: the fleet is put on today\'s routes and every trip is re-timed.';
+  const kinds = Object.keys(F.parts), part_ = F.both ? 'both' : kinds.includes(ST.part) ? ST.part : kinds[0], W = C[part_] || null, moves = !!(lines.length || ST.fleet || ST.speed), roads = !!(ch.roads.length || ch.widen.length);
+  const side = ST.keep.length ? await compared(ch) : ''; if (tk !== RUN) return;
+  const ci = ST.fleet * 3 + ST.speed, who = cap(describe('transit')), d45 = R ? R.in45_1 - R.in45_0 : 0, t0 = R && nfi(R.hubT0), t1 = R && nfi(R.hubT1);
+  const reach = !R ? '' : today ? `This is the network as it runs today. An average resident reaches the ${hub} area in ${nfi(R.hubT1)} minutes by public transport in the morning peak. Choose a change below.`
+    : !moves ? '' : d45 < 5000 && t0 === t1 ? `<b>${who}</b> would change little for trips to ${hub}. The average stays near ${t1} minutes.`
+    : d45 < 5000 ? `<b>${who}</b> would cut the average trip to ${hub} from ${t0} to ${t1} minutes. It brings no one new within 45 minutes.`
+    : `<b>${who}</b> would bring <b>${people(d45)} more residents</b> within 45 minutes of ${hub}${t0 === t1 ? `. The average trip there stays near ${t1} minutes.` : ` and cut the average trip there from ${t0} to ${t1} minutes.`}`;
+  const RC = C.roads || (roads && C.both), says = [reach, moves && !roads && C.transit ? Whole.ease(C.transit) : '', RC ? Whole.finding(RC, cap(describe(C.both ? '' : 'roads')), ST.hub, hubNamed) : ''].filter(Boolean);
+  const f = says.join(' ') || `<b>${cap(describe())}</b> ${ch.lines.length + ch.roads.length + ch.widen.length > 1 ? 'have' : 'has'} not been worked out together. The nearest choices that have are below.`;
+  const kp = !R ? [] : [['Residents within 45 minutes of ' + hub, delta(R.in45_0, R.in45_1, people)], ['Average morning trip to ' + hub, delta(R.hubT0, R.hubT1, mins, false)], ['Share of the city an average resident reaches in 45 minutes', delta(R.acc0, R.acc1, pct)], ['Residents with a bus every 5 minutes within 400 m', delta(S.afreq_city[0], S.afreq_city[ci], pct)]];
+  const top = R ? R.top : [], lv = today || !moves ? 'high' : custom ? 'ind' : lines.length ? 'good' : 'high';
+  const why = today || !moves ? 'These are full timetable runs, checked against published figures.' : custom ? 'A drawn line has no engineered alignment, stations or timetable.' : lines.length ? `New metro lines use a sketch model. Tested on four open lines it was within 5 minutes for ${pct(ANS.rel.within5)} of trips, and it overstates the citywide gain by about ${ANS.rel.overstate}%.` : 'Bus changes are full timetable runs: the fleet is put on today\'s routes and every trip is re-timed.';
   const far = ST.hub === 'NMIA' || ST.hub === 'BEL' ? '<p class="hint">Navi Mumbai buses are not in the open timetable, so times to this destination are upper bounds and gains from a new line are overstated.</p>' : '';
-  out(finding(f) + tiles(kp) + (today ? '' : `<h4>Where trips to ${hub} get shorter</h4>` + (top.length ? bars(top.map(w => [w.id + ' ' + w.name, w.saved, nfi(w.saved) + ' min']), Math.max(top[0].saved, 1)) : '<p class="hint">No ward gains half a minute or more on the trip to this destination.</p>')) + far + rel(lv, why) + actions(), plain(f),
-    { title: today ? 'Public transport in Greater Mumbai today' : 'Plan tested: ' + planDescribe(), finding: plain(f), rows: kp.map(k => [plain(k[0]), plain(k[1])]), list: today ? null : ['Wards that gain most on the trip to ' + hubName(), top.map(w => [w.id + ' ' + w.name, nfi(w.saved) + ' min saved'])], rel: REL[lv][0] + '. ' + plain(why) });
-  drawLines(lines);
-  if (today) paint({ title: `Minutes to ${hubName()} by public transport, morning peak`, breaks: [30, 45, 60, 90], labels: ['Under 30', '30 to 45', '45 to 60', '60 to 90', '90 and over'], val: i => R.today(i), cols: SEQ.slice().reverse() });
+  // ---- the sheet, always in this order: reach, drives, roads, how people travel and who gains, traffic, carbon dioxide, trust
+  const named = !today && Whole.data, first = !R ? '' : today ? tiles(kp) : `<h4>Reach by public transport</h4>` + (moves ? tiles(kp) + `<div class="lbl">Where trips to ${hub} get shorter</div>` + (top.length ? bars(top.map(w => [w.id + ' ' + w.name, w.saved, nfi(w.saved) + ' min']), Math.max(top[0].saved, 1)) : '<p class="hint">No ward gains half a minute or more on the trip to this destination.</p>') + far
+    : `<p class="hint">It stays as it is today: an average resident reaches the ${hub} area in ${t1} minutes in the morning peak. Road projects change no train, metro or bus time here.</p>`);
+  const both = named && kinds.length > 1 && !F.both ? `<div class="fld"><div class="lbl">The effect on roads, travel and carbon dioxide of</div><div class="seg" id="dc-part">${kinds.map(p => `<button data-p="${p}" aria-pressed="${p === part_}">${Whole.PART[p]}</button>`).join('')}</div><p class="hint">The road projects and the lines or buses were worked out separately, each against today. Reach by public transport, above, answers the lines and buses.</p></div>` : '';
+  const near = named && part_ && !W ? F.parts[part_].near : [], blank = !named || W || !part_ ? '' : `<div class="nocase"><p><b>This mix has not been worked out together${kinds.length > 1 ? ` for ${part_ === 'roads' ? 'the road projects' : 'the lines and buses'}` : ''}.</b> The nearest that ${near.length > 1 ? 'have' : 'has'}:</p><div class="chips">${near.map((c, i) => `<button class="chip" data-near="${i}">${esc(c.name)}</button>`).join('')}</div></div>`;
+  const O = { hub: ST.hub, names: hubNamed, tiles, line: id => (S.lines.find(l => l.id === id) || {}).short || id, roads: part_ === 'transit' ? [] : ch.roads.map(i => Whole.caseOf('roads', i)).filter(Boolean) }, notes = O.roads.filter(r => r.note).map(r => `<li><b>${esc(r.name)}:</b> ${esc(r.note)}</li>`);
+  const drawn = custom ? '<p class="hint">Your own line is worked out for reach and trip times. Its effect on the roads is not worked out yet.</p>' : '', limits = W ? Whole.data.limits : [], own = W ? Whole.data.reliability : null, smp = W ? [...new Set(Whole.data.prov.filter(p => p.mode === 'sample').map(p => p.label))] : [];
+  const trust = !W ? rel(lv, why) : `<h4>How far to trust it</h4>` + (moves ? rel(lv, '<b>Reach by public transport.</b> ' + why) : '') + rel(own.grade, `<b>Roads, travel and carbon dioxide.</b> ${esc(own.why)}`).replace(' id="dc-rel"', moves ? '' : ' id="dc-rel"') + basis(Whole.data.prov) + (notes.length ? `<ul class="pts">${notes.join('')}</ul>` : '') + `${checks(Whole.data.checks)}<div class="lbl">Limits</div><ul class="pts">${limits.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  const kept = ST.keep.some(q => stamp(q.ch) === stamp(ch)), keeper = today || custom || !Whole.data ? '' : `<div class="acts"><button class="btn" id="dc-keep"${kept || ST.keep.length >= KEEP ? ' disabled' : ''}>${icon(kept ? 'check' : 'plus', 15)} ${kept ? 'Kept to compare' : ST.keep.length >= KEEP ? 'Three plans kept' : 'Keep to compare'}</button></div>`;
+  out(finding(f) + keeper + side + first + both + blank + drawn + (W ? Whole.sheet(W, O) : '') + trust + actions(), plain(f),
+    { title: today ? 'Public transport in Greater Mumbai today' : 'Plan tested: ' + describe(), finding: plain(f), rows: (today || moves ? kp.map(k => [plain(k[0]), plain(k[1])]) : []).concat(W ? Whole.rows(W, O) : []), table: W ? Whole.roadTable(W) : null, list: today || !moves ? null : ['Wards that gain most on the trip to ' + hubName(), top.map(w => [w.id + ' ' + w.name, nfi(w.saved) + ' min saved'])],
+      rel: (today || moves ? (W ? 'Reach by public transport: ' : '') + REL[lv][0] + '. ' + plain(why) : '') + (W ? ` Roads, travel and carbon dioxide: ${REL[own.grade][0]}. ${own.why}` : '') + (both ? ' The road projects and the lines or buses were worked out separately; the figures for roads, travel and carbon dioxide are for ' + (part_ === 'roads' ? 'the road projects.' : 'the lines and buses.') : ''), limits: W ? limits.join(' ') : null,
+      sample: W && smp.length ? `${Whole.list(smp)}: sample figures, standing in for the real source. The result compares one plan with another. It is not the traffic on a road.` : null, basis: W ? `${Whole.data.basis} It rests on: ${Whole.list([...new Set(Whole.data.prov.map(p => p.label))])}.${moves ? ' ' + S.basis : ''}` : null });
+  // beside the switches, the answer in one line each, and the way down to the sheet
+  const go = $('#dc-go'), far_ = RC && (RC.drive[ST.hub] ? ST.hub : Object.entries(RC.drive).sort((a, b) => (b[1].car[0] - b[1].car[1]) - (a[1].car[0] - a[1].car[1]))[0][0]), says_ = [moves && R ? `Public transport to ${hub}: ${t0 === t1 ? t1 : `${t0} to <b>${t1}</b>`} min` : '', RC ? `Drive to ${esc(hubNamed(far_))}: ${Whole.one(RC.drive[far_].car[0])} to <b>${Whole.one(RC.drive[far_].car[1])}</b> min` : ''].filter(Boolean);
+  go.hidden = today; go.innerHTML = today ? '' : `<div>${says_.map(s => `<p>${s}</p>`).join('') || '<p>Not worked out together yet</p>'}</div><button class="btn pri" type="button">See the whole effect</button>`;
+  if (!today) $('button', go).onclick = () => clear($('#dc-out'));
+  stay(true);
+  const press = (sel, fn) => $$(sel).forEach(b => { b.onclick = () => { fn(b.dataset); render(); }; });
+  press('#dc-part button', d => { ST.part = d.p; }); press('.nocase .chip', d => take(near[+d.near], part_)); press('#dc-cmp button', d => { ST.keep.splice(+d.i, 1); }); press('#dc-keep', () => { ST.keep.push({ ch, name: cap(describe()) }); });
+
+  // ---- the map: time saved, or the roads that change, or the carbon dioxide that changes with them
+  const M = W ? [['saved', 'Time saved'], ['pcu_h', 'Traffic'], ['co2_kg_km', 'Carbon dioxide']] : null, by = part_ === 'transit' ? 'saved' : 'pcu_h', at = !W ? 'saved' : M.some(v => v[0] === ST.view) ? ST.view : by;
+  views(M, at, v => { ST.view = v === by ? null : v; render(); }); drawLines(lines);
+  const u = { L: window.L, layer: xlayer, svg: xsvg, canvas: marks, deco }, flat = l => (Array.isArray(l[0][0]) ? l : [l]);
+  let own_ = ''; if (map && roads) { const reg = await CS.pub('register').catch(() => null); if (tk !== RUN) return; const at_ = O.roads.map(r => reg && reg.rows.find(q => q.id === r.id)).filter(q => q && q.line).map(q => ({ lines: flat(q.line), rough: q.rough }));
+    const wide = ch.widen.map(i => Whole.caseOf('widen', i)).filter(w => w && w.line).map(w => ({ lines: w.line.map(Whole.unpack) })); if (at !== 'saved') Whole.draw(u, W, at); const mine = at_.concat(part_ === 'transit' ? [] : wide); own_ = Whole.own(u, mine);
+    const box = mine.flatMap(q => q.lines.flat()); if (box.length) fitTo(window.L.latLngBounds(box).pad(0.6), 'plan ' + ch.roads.concat(ch.widen).sort().join(), { maxZoom: 13.5 }); else cityView(); } else if (map) { cityView(); if (at !== 'saved') Whole.draw(u, W, at); }
+  if (at !== 'saved') { if (map && openLayer && map.hasLayer(openLayer)) map.removeLayer(openLayer); zonesOff(); const g = $('#dc-legend'); g.hidden = false; const any = W.map[at].some(v => Math.abs(v) >= 2); g.innerHTML = Whole.legend(at, any, own_); if (ST.note) ST.note.figcap = Whole.caption(at, any, own_); return; }
+  if (W && part_ !== 'transit') {
+    const to = Whole.saved(W, ST.hub) ? ST.hub : Object.keys(W.saved)[0], v = Whole.saved(W, to);
+    paint({ title: `Minutes saved on the peak drive to ${hubNamed(to)}`, breaks: [-1, 1, 3, 5, 10], labels: ['Longer by 1 or more', 'Within 1 minute', '1 to 3', '3 to 5', '5 to 10', '10 and over'], cols: ['#f5a55b', NONE].concat(SEQ.slice(1)), val: v });
+  } else if (!R) zonesOff();
+  else if (today) paint({ title: `Minutes to ${hubName()} by public transport, morning peak`, breaks: [30, 45, 60, 90], labels: ['Under 30', '30 to 45', '45 to 60', '60 to 90', '90 and over'], val: i => R.today(i), cols: SEQ.slice().reverse() });
   else paint({ title: `Minutes saved on the trip to ${hubName()}`, breaks: [2, 5, 10, 20], labels: ['Under 2', '2 to 5', '5 to 10', '10 to 20', '20 and over'], val: i => R.saved(i), cols: SEQ, none: true });
 }
 // ---------------------------------------------------------------- 2. rank the lines
@@ -262,6 +349,7 @@ function paint(o) {
 
 function zonesOff() { zonesShown = false; tipText = null; zones.forEach(l => l.setStyle({ fillOpacity: 0, opacity: 0 })); if (map) map.closeTooltip(tip); }
 function cityView() { if (!map || viewKey === 'city') return; viewKey = 'city'; lastFit = null; const ph = window.matchMedia('(max-width:820px)').matches; map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); }
+function fitTo(bounds, key, opt) { if (!map || viewKey === key) return; viewKey = key; lastFit = [bounds, Object.assign({ padding: [30, 30], animate: false }, opt || {})]; map.fitBounds(lastFit[0], lastFit[1]); }
 function stage(html) { const g = $('#dc-stage'); if (!g) return null; g.hidden = html == null; if (html != null) g.innerHTML = html; return g; }
 function views(list, cur, cb) { const v = $('#dc-views'); if (!v) return; v.hidden = !list; if (!list) { v.innerHTML = ''; return; }
   v.innerHTML = list.map(x => `<button data-v="${x[0]}" aria-pressed="${x[0] === cur}">${x[1]}</button>`).join(''); $$('button', v).forEach(b => b.onclick = () => cb(b.dataset.v)); }
@@ -287,6 +375,16 @@ const val = v => typeof v !== 'number' ? esc(String(v)) : v > 0 && v < 1 ? pct(v
 // checks on an answer: the full list where the engine supplies it, and otherwise the count of how many passed
 const checks = (list, title) => list && !Array.isArray(list) ? (list.total ? `<p class="hint chkline">${icon('check', 15)} ${list.passed} of ${list.total} checks on this answer passed.</p>` : '') : !list || !list.length ? '' : `<details class="fold"><summary>${title || 'Checks on this answer'} (${list.filter(c => c.ok).length} of ${list.length} passed)</summary><div class="chk">${list.map(c => `<div><span class="pill ${c.ok ? 'good' : 'warn'}">${c.ok ? 'Passed' : 'Not met'}</span><div><b>${esc(c.name)}</b><small>${esc(c.what)}: ${val(c.value)}. Target: ${esc(String(c.target))}.</small></div></div>`).join('')}</div></details>`;
 const assume = (list, title) => !list || !list.length ? '' : `<details class="fold"><summary>${title || 'Assumptions behind this answer'}</summary><div class="chk">${list.map(a => `<div><div><b>${esc(a.name)}</b><small>${val(a.value)} ${esc(a.unit || '')} · ${esc(a.basis)}</small></div></div>`).join('')}</div></details>`;
+// The switches of Test a plan, for a screen that lists the same projects: which kind a project is, whether it is on, and what it does
+const SHARE = {
+  read: () => Whole.read(),
+  of: id => { const X = Whole.data; if (!X) return null; const r = X.roads.find(q => q.id === id), t = r ? null : X.transit.find(q => q.id === id); return r ? { kind: 'roads', r } : t ? { kind: 'transit', r: t } : null; },
+  bus: r => { const c = Whole.data.cases.find(q => q.key === r.case); return c && !c.lines.length ? S.combos.findIndex(x => x.f === c.fleet && x.v === c.kmh) : -1; },
+  on(id) { const q = this.of(id); if (!q || !q.r.case) return false; if (q.kind === 'roads') return ST.roads.has(id); const b = this.bus(q.r); return b < 0 ? ST.on.has(id) : ST.fleet === Math.floor(b / 3); },
+  set(id, v) { const q = this.of(id); if (!q || !q.r.case) return; const b = q.kind === 'transit' ? this.bus(q.r) : -1; if (b >= 0) ST.fleet = v ? Math.floor(b / 3) : 0; else ST[q.kind === 'roads' ? 'roads' : 'on'][v ? 'add' : 'delete'](id); ST.part = q.kind; },
+  say(id) { const q = this.of(id); return q && q.r.case ? Whole.brief(q.kind, q.r, hubNamed) : ''; },
+  get words() { return describe(); }
+};
 const gradeOf = (snap, provs) => (provs || (snap && snap.prov) || []).some(x => x && x.mode === 'sample') ? 'demo' : (snap && snap.reliability && snap.reliability.grade) || 'ind';
 function kitFor(t, token) {
   const alive = () => token === RUN && ST.task === t.id, st = ST.x[t.id] = ST.x[t.id] || {};
@@ -298,8 +396,8 @@ function kitFor(t, token) {
     out: (html, strip, note) => { if (alive()) out(html, strip, note); },
     paint: o => { if (!alive()) return; if (!o.keepView) cityView(); paint(o); }, zonesOff: () => { if (alive()) zonesOff(); }, cityView: () => { if (alive()) cityView(); },
     legend: html => { if (!alive()) return; const g = $('#dc-legend'); g.hidden = !html; g.innerHTML = html || ''; },
-    fit: (bounds, key, opt) => { if (!alive() || !map || viewKey === key) return; viewKey = key; lastFit = [bounds, Object.assign({ padding: [30, 30], animate: false }, opt || {})]; map.fitBounds(lastFit[0], lastFit[1]); },
-    stage: html => alive() ? stage(html) : null, views: (list, cur, cb) => { if (alive()) views(list, cur, cb); }, timeline: o => alive() ? timeline(o) : null,
+    fit: (bounds, key, opt) => { if (alive()) fitTo(bounds, key, opt); },
+    stage: html => alive() ? stage(html) : null, views: (list, cur, cb) => { if (alive()) views(list, cur, cb); }, timeline: o => alive() ? timeline(o) : null, plan: SHARE,
     onZone: fn => { if (alive()) HOOK.zone = fn; }, onMap: fn => { if (alive()) HOOK.map = fn; }, onLeave: fn => { if (alive()) HOOK.leave = fn; },
     lead: d => say(t, d) };
 }
@@ -340,7 +438,7 @@ function tour(i = 0) {
   if (location.hash.slice(1) !== ST.task) { location.hash = '#' + ST.task; }
   const [sel, h, p] = all[i], el = $(sel); if (!el) return tour(i + 1); el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.6 ? 'start' : 'center' });
   // the map on a phone, and the list of questions on a wide screen, stay at the top: bring a part that slid under them back
-  const ph = getComputedStyle($('#dc-mapbox')).position === 'sticky', over = ['#dc-switch', '#dc-to', '#dc-finding'].includes(sel) ? 0 : $(ph ? '#dc-mapbox' : '#dc-switch').getBoundingClientRect().bottom + 12 - el.getBoundingClientRect().top; if (over > 0) $(ph ? '#main' : '#dc-panel').scrollTop -= over;
+  if (!['#dc-switch', '#dc-to', '#dc-finding'].includes(sel)) clear(el, true);
   setTimeout(() => { const r = el.getBoundingClientRect(), W = innerWidth, Hh = innerHeight, sp = $('#tour-spot'), card = $('#tour-card'); T.hidden = false;
     const top = Math.max(4, r.top - 6); sp.style.cssText = `left:${Math.max(4, r.left - 6)}px;top:${top}px;width:${Math.min(W - 8, r.width + 12)}px;height:${Math.min(Hh - 4, r.bottom + 6) - top}px`;
     card.innerHTML = `<small>${i + 1} of ${all.length}</small><h3>${h}</h3><p>${p}</p><div class="acts"><button class="btn" id="tour-x">Close</button><button class="btn pri" id="tour-n">${i === all.length - 1 ? 'Done' : 'Next'}</button></div>`;
@@ -368,7 +466,7 @@ function render() {
   if (map && openLayer) { const want = t.metro !== false; if (want !== map.hasLayer(openLayer)) { if (want) openLayer.addTo(map); else map.removeLayer(openLayer); } }
   FIND = ''; const to = $('#dc-to'); if (to && to.dataset.task !== ST.task) to.innerHTML = '';
   if (t.run) runExtra(t);
-  else { cityView(); const tk = RUN, fail = e => { if (tk !== RUN) return; $('#dc-find').innerHTML = ''; $('#dc-out').innerHTML = `<p style="color:var(--bad)">This answer could not be worked out (${esc(e.message)}).</p>`; console.error(e); }; try { Promise.resolve(({ plan, rank, site, gaps, metro })[ST.task]()).catch(fail); } catch (e) { fail(e); } }
+  else { if (ST.task !== 'plan') cityView(); const tk = RUN, fail = e => { if (tk !== RUN) return; $('#dc-find').innerHTML = ''; $('#dc-out').innerHTML = `<p style="color:var(--bad)">This answer could not be worked out (${esc(e.message)}).</p>`; console.error(e); }; try { Promise.resolve(({ plan, rank, site, gaps, metro })[ST.task]()).catch(fail); } catch (e) { fail(e); } }
 }
 // ---------------------------------------------------------------- home
 // What Home says about a question: its finding and how far to trust it. The built-in questions take theirs from data the
@@ -430,7 +528,7 @@ function home() {
 }
 function init(helpers) {
   H = helpers; D = H.D; S = D.scen; ANS = D.access; Z = D.ewards.wards; pop = Z.map(z => z.mpop); tot = pop.reduce((a, b) => a + b, 0);
-  P = Z.map(z => [z.pt[0], z.pt[1]]).concat(S.hubs.map(h => [h.lat, h.lon])); if (!S.basis) CS.pub('scen').then(p => { S.basis = p.basis; }).catch(() => {}); ST.planOpen = !window.matchMedia('(max-width:820px)').matches;
+  P = Z.map(z => [z.pt[0], z.pt[1]]).concat(S.hubs.map(h => [h.lat, h.lon])); if (!S.basis) CS.pub('scen').then(p => { S.basis = p.basis; }).catch(() => {}); Whole.read();
   $('#note-x').onclick = () => { $('#note').hidden = true; document.body.classList.remove('noting'); };
   $('#note-copy').onclick = () => { const done = m => { $('#note-copied').textContent = m; }; try { navigator.clipboard.writeText(noteText()).then(() => done('Copied'), () => done('Copy is blocked here. Select the text instead.')); } catch (e) { done('Copy is blocked here. Select the text instead.'); } };
   const pr = $('#note-print'); if (/claude|anthropic/i.test(location.hostname)) pr.hidden = true; pr.onclick = () => { try { fitNote(); window.print(); } catch (e) {} };
