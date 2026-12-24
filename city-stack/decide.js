@@ -257,6 +257,14 @@ function cityView() { if (!map || viewKey === 'city') return; viewKey = 'city'; 
 function stage(html) { const g = $('#dc-stage'); if (!g) return null; g.hidden = html == null; if (html != null) g.innerHTML = html; return g; }
 function views(list, cur, cb) { const v = $('#dc-views'); if (!v) return; v.hidden = !list; if (!list) { v.innerHTML = ''; return; }
   v.innerHTML = list.map(x => `<button data-v="${x[0]}" aria-pressed="${x[0] === cur}">${x[1]}</button>`).join(''); $$('button', v).forEach(b => b.onclick = () => cb(b.dataset.v)); }
+// The timeline bar (timeline.js) along the foot of the map: the map ends where the bar begins, and what stands at its foot
+// moves up with it. It stays while its question is on the screen, and goes when the reader moves to another.
+let TIME = null;
+function timeline(o) {
+  const b = $('#dc-time'), m = $('#dc-mapbox'); if (!b) return null; if (TIME) { TIME.bar.end(); TIME.eye.disconnect(); TIME = null; }
+  b.hidden = !o; const fit = () => { m.style.setProperty('--foot', (o ? b.offsetHeight : 0) + 'px'); if (map) map.invalidateSize({ animate: false, pan: false }); };
+  if (o) { const bar = window.Timeline.make(b, o), eye = new ResizeObserver(fit); eye.observe(b); TIME = { bar, eye, task: ST.task }; } fit(); return o ? TIME.bar : null;
+}
 // what an answer rests on: one plain line, and a warning when any input is sample data. A stamp carries either a
 // plain label for the kind of data, or the id of a source in the list the engine's own pages bring with them.
 function basis(provs) {
@@ -283,7 +291,7 @@ function kitFor(t, token) {
     paint: o => { if (!alive()) return; if (!o.keepView) cityView(); paint(o); }, zonesOff: () => { if (alive()) zonesOff(); }, cityView: () => { if (alive()) cityView(); },
     legend: html => { if (!alive()) return; const g = $('#dc-legend'); g.hidden = !html; g.innerHTML = html || ''; },
     fit: (bounds, key, opt) => { if (!alive() || !map || viewKey === key) return; viewKey = key; lastFit = [bounds, Object.assign({ padding: [30, 30], animate: false }, opt || {})]; map.fitBounds(lastFit[0], lastFit[1]); },
-    stage: html => alive() ? stage(html) : null, views: (list, cur, cb) => { if (alive()) views(list, cur, cb); },
+    stage: html => alive() ? stage(html) : null, views: (list, cur, cb) => { if (alive()) views(list, cur, cb); }, timeline: o => alive() ? timeline(o) : null,
     onZone: fn => { if (alive()) HOOK.zone = fn; }, onMap: fn => { if (alive()) HOOK.map = fn; }, onLeave: fn => { if (alive()) HOOK.leave = fn; },
     lead: d => say(t, d) };
 }
@@ -345,7 +353,7 @@ function render() {
   $('#dc-q').innerHTML = (A ? `<div class="asked"><p><span>You asked</span> “${esc(A.q)}”</p><p class="und">This is the nearest question on this page${A.say ? `, set to ${esc(A.say)}` : ''}.${A.others && A.others.length ? ' Or: ' + A.others.map(o => `<a href="#${o.id}">${esc(o.title)}</a>`).join(' · ') : ''}</p><button id="asked-x" aria-label="Hide this">${icon('x', 15)}</button></div>` : '') + `<h2>${t.title}</h2>`;
   if (A) $('#asked-x').onclick = () => { ST.asked = null; const b = $('#dc-q .asked'); if (b) b.remove(); };
   if (ST.task !== 'plan') ST.drawing = false; if (ST.task !== 'site' && ST.task !== 'gaps') ST.sel = null;
-  RUN++; if (HOOK.leave) { try { HOOK.leave(); } catch (e) { console.error(e); } } HOOK.zone = HOOK.map = HOOK.leave = null; if (xlayer) xlayer.clearLayers(); stage(null); views(null); const lg = $('#dc-legend'); if (lg) lg.hidden = false;
+  RUN++; if (HOOK.leave) { try { HOOK.leave(); } catch (e) { console.error(e); } } HOOK.zone = HOOK.map = HOOK.leave = null; if (xlayer) xlayer.clearLayers(); stage(null); views(null); if (TIME && TIME.task !== ST.task) timeline(null); const lg = $('#dc-legend'); if (lg) lg.hidden = false;
   // a decision can ask for the open metro lines to be left off its map (metro: false), where coloured lines would read as part of the answer
   if (map && openLayer) { const want = t.metro !== false; if (want !== map.hasLayer(openLayer)) { if (want) openLayer.addTo(map); else map.removeLayer(openLayer); } }
   FIND = '';
@@ -357,9 +365,9 @@ function render() {
 // page has already read. A question in another file names the data file and the words, lead: { file, say(k, data) }, where
 // say() returns [finding, grade], the ones its own screen opens with. Home reads those files the first time it is shown.
 // A finding Home opens with is also drawn on its map, one at a time: lead.show(k, data) returns what to draw (home-map.js).
-const HEAD = ['metro', 'plan', 'buses', 'monsoon', 'rank', 'gaps'], MISSING = new Set(), READ = new Set(); let LIT = null, DRAWN = null, UP = false;
+const HEAD = ['metro', 'plan', 'projects', 'buses', 'monsoon', 'rank', 'gaps'], MISSING = new Set(), READ = new Set(); let LIT = null, DRAWN = null, UP = false;
 // Home opens with the first four of these that are in this build and do not rest on sample data. Good news stands first:
-// what the metro has done, then what finishing it would do.
+// what the metro has done, then what finishing it would do, then the roads and tunnels due to open.
 const heads = () => HEAD.filter(id => taskOf(id) && !MISSING.has(id) && (EG[id] || {}).grade !== 'demo').slice(0, 4);
 // a number stays on the line with its unit
 const tie = s => s.replace(/(\d) (km\/h|cm|mm|min|minutes|s|lakh|crore)\b/g, '$1\u00a0$2').replace(/min (\d\d)/g, 'min\u00a0$1');

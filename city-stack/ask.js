@@ -20,6 +20,10 @@ function rain(q) {
 }
 const tide = q => /\blow (tide|water)\b|ओहोटी/.test(q) ? 'low' : /\bhigh (tide|water)\b|भरती/.test(q) ? 'high' : undefined;
 
+// a month and a year, or a year alone, as the timeline bar counts months: a year stands for its last month
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const month = q => { const g = q.match(/(?:\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?\b(20[23]\d)\b/); return g ? g[2] * 12 + (g[1] ? MONTHS.findIndex(n => n.toLowerCase().startsWith(g[1])) : 11) : null; };
+
 // One rule for each place a question can land. words: [pattern, weight]. set(q) gives the settings and a phrase that
 // says what was understood. A rule whose screen is not in this build is skipped.
 const RULES = [
@@ -43,6 +47,9 @@ const RULES = [
       [/\b(by|or) (train|rail|public transport|transit)\b/, 1], [/\b(faster|quicker|travel times?|how long)\b/, 1]],
     set(q) { const h = hub(q), p = period(q), o = {}, say = []; if (h) { o.hub = h[0]; say.push(`trips to ${h[2]}`); } if (p) { o.per = p[0]; say.push(p[1]); } return [o, say.join(' in ')]; } },
   { to: 'safety', words: [[/\b(road )?safety\b/, 3], [/\b(accidents?|crash(es)?|collisions?)\b/, 3], [/\b(black ?spots?|dangerous|unsafe|fatal\w*|deaths?|killed|injur\w+)\b/, 3], [/\b(pedestrians?|speeding|junctions?)\b/, 1], [/अपघात|दुर्घटना/, 3]], set: () => [{}, ''] },
+  { to: 'projects', words: [[/\b(when|by when|what date|which year|how soon)\b.{0,48}\b(open|opens|opening|ready|finish(ed)?|complet\w+|done)\b/, 4], [/\b(tunnels?|flyovers?|bridges?|sea ?links?|coastal road|link road|connectors?|atal setu)\b/, 3], [/\b(projects?|infra(structure)?|time ?line|target dates?)\b/, 3],
+      [/\b(open|opens|opening|ready|finish\w*|complet\w+)\b.{0,32}\b(20[23]\d|this year|next year)\b/, 4], [/\b(new roads?|being built|under construction)\b/, 2], [/पूल|पुल|बोगदा|सुरंग|प्रकल्प|परियोजना/, 3]],
+    set(q) { const m = month(q); return m == null ? [{ set: 'all' }, ''] : [{ set: 'all', at: m }, 'the end of ' + MONTHS[m % 12] + ' ' + Math.floor(m / 12)]; } },
   { to: 'demand', words: [[/\b(fares?|ticket prices?|fuel (price|cost)s?|petrol|diesel|parking (charge|fee|price|rate)s?|congestion (charge|pricing)|mode shares?|modal (share|split|shift)|travel demand|ridership|emissions?|co2|carbon)\b/, 3],
       [/\b(how many (people|trips|cars)|shift (to|from)|switch (to|from))\b/, 2], [/\bparking\b/, 3], [/\b(fuel|cng|fares?)\b/, 2],
       [/\b(charg(e|es|ed|ing)|pric(e|es|ed|ing)|fees?|tax(es|ed)?|levy|toll(s|ed)?|cost(s|lier)?)\b/, 1]], set: () => [{}, ''] },
@@ -84,7 +91,7 @@ function go(text) {
   location.hash = '#' + P.to;
   return true;
 }
-const EXAMPLES = [['rank', 'Which metro line should open first?'], ['roads', 'Is it faster by car or by train to Powai in the evening?'], ['monsoon', 'Where will water stand after 200 mm of rain?'], ['buses', 'Which bus routes are slowest?'],
+const EXAMPLES = [['rank', 'Which metro line should open first?'], ['projects', 'What opens by the end of 2028?'], ['roads', 'Is it faster by car or by train to Powai in the evening?'], ['monsoon', 'Where will water stand after 200 mm of rain?'], ['buses', 'Which bus routes are slowest?'],
   ['signals', 'What would retiming the signals do in the evening?'], ['safety', 'Where do crashes cluster?'], ['gaps', 'Which areas are underserved?']];
 function init() {
   const f = $('#ask'); if (!f) return; const inp = $('#ask-q');

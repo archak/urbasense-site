@@ -33,6 +33,7 @@ const P = {
   note: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', print: '<path d="M7 8V3h10v5"/><rect x="4" y="8" width="16" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
   signals: '<rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="17" r="1.6"/>',
   sim: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/>',
+  projects: '<path d="M3 6h8M7 12h9M12 18h9"/>',
   demand: '<circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="19" r="2"/><path d="M7 6h10M6.2 7.6l4.8 9.6M17.8 7.6L13 17.2"/>',
   monsoon: '<path d="M7 15a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.6 1.5A3.3 3.3 0 0 1 17.5 15z"/><path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>',
   roads: '<path d="M8 3L5 21M16 3l3 18"/><path d="M12 4v3M12 10.5v3M12 17v3"/>',
@@ -85,14 +86,16 @@ function labels(map, list) {
   map.on('moveend zoomend resize', draw); map.on('zoomstart', () => { pane.innerHTML = ''; }); draw();
   state.draw = draw; return state;
 }
-// one flat image of the map: every canvas layer in stacking order, then the labels
+// one flat image of the map: every canvas layer in stacking order, then the labels that show, then the names a screen has
+// put by its own marks (.nm, one line each)
 function snapshot(map, lab) {
   const c = map.getContainer(), r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), out = document.createElement('canvas');
   out.width = Math.round(r.width * dpr); out.height = Math.round(r.height * dpr); const ctx = out.getContext('2d'); ctx.scale(dpr, dpr); ctx.fillStyle = BASE.sea; ctx.fillRect(0, 0, r.width, r.height);
   const zi = e => parseInt(getComputedStyle(e.parentElement).zIndex, 10) || 0;
   for (const cv of $$('canvas', c).sort((a, b) => zi(a) - zi(b))) { const q = cv.getBoundingClientRect(); try { ctx.drawImage(cv, q.left - r.left, q.top - r.top, q.width, q.height); } catch (e) {} }
-  if (lab) { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    for (const p of lab.placed) { ctx.font = (p.k === 'r' ? '700 10px ' : p.k === 'w' || p.k === 'p' ? 'italic 11px ' : '10.5px ') + 'IBM Plex Sans, sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.strokeText(p.t, p.x, p.y); ctx.fillStyle = p.k === 'w' ? '#4a7da6' : p.k === 'p' ? '#4b7a52' : p.k === 'r' ? '#5a6672' : '#3d4a57'; ctx.fillText(p.t, p.x, p.y); } }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; const own = (map.getPane('cs-label') || {}).children || [], off = e => e && e.style.visibility === 'hidden';
+  if (lab) { for (const [i, p] of lab.placed.entries()) { if (off(own[i])) continue; ctx.font = (p.k === 'r' ? '700 10px ' : p.k === 'w' || p.k === 'p' ? 'italic 11px ' : '10.5px ') + 'IBM Plex Sans, sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.strokeText(p.t, p.x, p.y); ctx.fillStyle = p.k === 'w' ? '#4a7da6' : p.k === 'p' ? '#4b7a52' : p.k === 'r' ? '#5a6672' : '#3d4a57'; ctx.fillText(p.t, p.x, p.y); } }
+  for (const e of $$('.nm', c)) { if (off(e)) continue; const q = e.getBoundingClientRect(), x = (q.left + q.right) / 2 - r.left, y = (q.top + q.bottom) / 2 - r.top; ctx.font = '600 12px IBM Plex Sans, sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 3.5; ctx.strokeText(e.textContent, x, y); ctx.fillStyle = '#0f1c2e'; ctx.fillText(e.textContent, x, y); }
   try { return out.toDataURL('image/png'); } catch (e) { return null; }
 }
 // one layer of a grid of water depths as a picture: two bits a cell, dry or one of three bands
