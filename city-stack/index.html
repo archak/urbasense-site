@@ -250,7 +250,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 #dc-q{padding:16px 18px 4px}#dc-q h2{font-size:24px;line-height:1.15}
 #dc-find{padding:10px 18px 0}#dc-find:empty{display:none}
 #dc-in{padding:12px 18px 4px;display:flex;flex-direction:column;gap:12px}
-#dc-legend{left:auto;right:10px;bottom:26px}
+#dc-legend{left:auto;right:10px;bottom:calc(26px + var(--foot,0px))}
 .num{font-family:var(--font-b);font-variant-numeric:tabular-nums}.tbl th{font-family:var(--font-b)}
 #dc-out{padding:12px 18px 28px;display:flex;flex-direction:column;gap:14px}
 .finding{background:linear-gradient(180deg,var(--find),var(--panel));border:1px solid var(--find-line);border-left:5px solid var(--accent);border-radius:10px;padding:12px 14px}
@@ -274,9 +274,27 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 .report{border:1px solid var(--line);border-radius:12px;overflow:hidden}.report-h{display:flex;gap:12px;align-items:center;padding:12px 14px;background:var(--panel2);border-bottom:1px solid var(--line)}.report-h small{display:block;color:var(--muted);font-size:12.5px}
 .test{display:flex;gap:8px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);font-size:13.5px}.test>span:first-child{flex:1}.test:last-child{border-bottom:0}.test.tot{background:var(--panel2);font-weight:700}.test b{font-size:13px;font-weight:600;white-space:nowrap}.test b .was{font-weight:400;color:var(--muted)}.test .arr{margin:0}
 .empty{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px dashed #b8c4d3;border-radius:12px;color:var(--muted);font-size:14px}.empty svg{flex:none;color:var(--link)}
-#dc-mapbox{position:relative;min-height:0}#dmap{position:absolute;inset:0;background:var(--map-bg)}
-#dc-strip{position:absolute;left:8px;right:8px;bottom:22px;z-index:600;background:rgba(13,27,46,.94);color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.35;display:none}#dc-strip b{color:#ffb59e}#dc-strip p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#dc-mapbox{position:relative;min-height:0}#dmap{position:absolute;inset:0 0 var(--foot,0px);background:var(--map-bg)}
+#dc-strip{position:absolute;left:8px;right:8px;bottom:calc(22px + var(--foot,0px));z-index:600;background:rgba(13,27,46,.94);color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.35;display:none}#dc-strip b{color:#ffb59e}#dc-strip p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 #dc-bar{left:10px;right:56px;top:10px;max-width:none;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;box-shadow:var(--sh)}
+/* ---- the timeline bar (timeline.js) ---- */
+#dc-time{position:absolute;left:0;right:0;bottom:0;z-index:700;background:var(--panel);border-top:1px solid var(--line)}
+.tl{position:relative;display:grid;grid-template-columns:auto 96px minmax(0,1fr);gap:0 12px;align-items:center;padding:0 24px 0 14px;height:64px}
+.tl-play{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel2);color:var(--ink);display:grid;place-items:center;padding:0}.tl-play:hover{border-color:var(--link);color:var(--link)}
+.tl-date{grid-column:2;white-space:nowrap}.tl-date b{display:block;font:700 18px/1.2 var(--font-d);font-variant-numeric:tabular-nums}.tl-date span{font-size:12.5px;color:var(--muted)}
+.tl-track{grid-column:3;position:relative;height:100%;cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none}.tl.held .tl-track{cursor:grabbing}.tl-track svg{position:absolute;left:0;top:0;overflow:visible}
+.tl-year,.tl-base{stroke:var(--line);stroke-width:1}.tl-base{stroke:#9aa7b6}.tl-veil{fill:var(--panel);opacity:.6}.tl-likely{fill:var(--panel);stroke:var(--ink);stroke-width:1.4}.tl-today{fill:var(--muted)}
+.tl-yr{font:600 11.5px var(--font-b);fill:var(--muted);text-anchor:middle}.tl-yr.on{fill:var(--ink)}.tl-dot{fill:var(--panel);stroke:var(--c);stroke-width:1.8}.tl-dot.on{fill:var(--c)}
+.tl-grip{position:absolute;top:0;bottom:0;width:30px;margin-left:-15px;cursor:grab;outline:0}.tl-grip::before{content:'';position:absolute;left:14px;top:2px;bottom:20px;width:2px;background:var(--ink)}
+.tl-grip::after{content:'';position:absolute;left:8px;bottom:15px;width:14px;height:14px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--panel),0 1px 4px 2px rgba(13,27,46,.25)}.tl-grip:focus-visible::after,.tl.held .tl-grip::after{box-shadow:0 0 0 2px var(--panel),0 0 0 5px var(--link)}
+.tl-tip{position:absolute;bottom:calc(100% + 6px);z-index:2;max-width:min(420px,calc(100% - 12px));background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px;line-height:1.45;box-shadow:0 2px 10px rgba(13,27,46,.18);pointer-events:none}
+@media (max-width:820px){.tl{grid-template-columns:auto 70px minmax(0,1fr);gap:0 8px;padding:0 16px 0 8px}.tl-date b{font-size:15px}.tl-date span{font-size:11.5px}}
+/* ---- projects by date ---- */
+.pjs{border:1px solid var(--line);border-radius:10px;overflow:hidden}.pj-fold .pjs{margin-top:2px}.pj{padding:9px 12px 10px;border-top:1px solid var(--line)}.pj:first-child{border-top:0}.pj.sel{background:#eaf1fb}
+.pj button{display:grid;grid-template-columns:13px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;border:0;background:none;padding:0;text-align:left;font-size:14px;line-height:1.35}.pj button:hover b{color:var(--link)}.pj .num{font-size:13px;font-weight:600;white-space:nowrap}
+.pj p{margin:2px 0 0 23px;font-size:12.5px;line-height:1.45;color:var(--muted)}.pj p a{color:var(--link)}
+.pj-i{width:13px;height:13px;border-radius:3px;border:1.5px solid var(--c)}.pj-i.open{background:var(--c)}.pj-i.building,.pj-i.running{background:repeating-linear-gradient(135deg,var(--c) 0 1.6px,transparent 1.6px 4px)}
+.pj-nm{white-space:nowrap;max-width:none;color:#46556a}.pj-nm.on{color:#0f1c2e;font-weight:700}
 /* ---- sub tabs, city data ---- */
 .subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);padding:0 16px;background:var(--panel);position:sticky;top:0;z-index:10;overflow-x:auto}
 .subtabs a{padding:11px 12px;font-weight:600;font-size:14px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;white-space:nowrap}.subtabs a.on{color:var(--ink);border-bottom-color:var(--accent)}
@@ -316,7 +334,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
   #dc-in{order:4;background:var(--panel);padding:10px 14px 6px}#dc-out{order:5;background:var(--panel);padding:10px 14px 28px}
   body.findhid #dc-strip{display:block}#dmap .leaflet-control-zoom{display:none}
   #dc-legend{top:6px;bottom:auto;left:6px;right:6px;max-width:none;display:flex;flex-wrap:wrap;gap:1px 10px;padding:5px 8px;font-size:10.5px}#dc-legend .t{flex-basis:100%;margin-bottom:1px}#dc-legend .row{line-height:1.35;gap:4px}
-  #dc-mapbox #dc-views{top:auto;bottom:22px;left:6px}#dc-views:not([hidden])~#dc-strip{bottom:62px}#dc-mapbox #dc-views button{padding:6px 10px}#dmap .xlbl{display:none}
+  #dc-mapbox #dc-views{top:auto;bottom:calc(22px + var(--foot,0px));left:6px}#dc-views:not([hidden])~#dc-strip{bottom:calc(62px + var(--foot,0px))}#dc-mapbox #dc-views button{padding:6px 10px}#dmap .xlbl{display:none}
   .cityc{display:none}
   .kpis.big .v{font-size:26px}.pagehead h2{font-size:23px}
   .hb{grid-template-columns:minmax(0,118px) 1fr auto}
@@ -437,7 +455,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
       <div id="dc-in"></div>
       <div id="dc-out"></div>
     </div>
-    <div class="mapbox" id="dc-mapbox"><div id="dmap" role="application" aria-label="Map of Greater Mumbai for this decision"></div><div class="legend" id="dc-legend"></div><div id="dc-stage" hidden></div><div class="seg" id="dc-views" hidden></div><div class="mapnote" id="dc-bar" hidden></div><div id="dc-strip" hidden></div></div>
+    <div class="mapbox" id="dc-mapbox"><div id="dmap" role="application" aria-label="Map of Greater Mumbai for this decision"></div><div class="legend" id="dc-legend"></div><div id="dc-stage" hidden></div><div class="seg" id="dc-views" hidden></div><div class="mapnote" id="dc-bar" hidden></div><div id="dc-strip" hidden></div><div id="dc-time" hidden></div></div>
   </section>
   <section class="view" id="v-map">
     <div class="side" id="map-side">
@@ -482,6 +500,7 @@ h4{font-family:var(--font-d);font-size:14px;margin:6px 0 -4px}
 CS.side = {}; for (const n of ['dec', 'map', 'scen']) CS.side[n] = CS.splitter(document.getElementById('v-' + n), '--side-' + n, 'cs-side-' + n);</script>
 <script src="sources.js"></script>
 <script src="home-map.js"></script>
+<script src="timeline.js"></script>
 <script src="decide.js"></script>
 <script src="decide-buses.js"></script>
 <script src="decide-roads.js"></script>
@@ -489,6 +508,7 @@ CS.side = {}; for (const n of ['dec', 'map', 'scen']) CS.side[n] = CS.splitter(d
 <script src="decide-signals.js"></script>
 <script src="decide-sim.js"></script>
 <script src="decide-monsoon.js"></script>
+<script src="decide-projects.js"></script>
 <script src="decide-demand.js"></script>
 <script src="ask.js"></script>
 <script src="city.js"></script>
