@@ -11,6 +11,7 @@ let X = null, asked = null;
 // the projects, lines and buses there are, and the cases that answer them; null for a city that has none yet
 const read = () => asked || (asked = CS.pub('road_cases').then(d => (X = d)).catch(() => { asked = null; return null; }));
 const load = c => CS.pub('roadplan/' + c.file);
+CS.onEnter(() => { asked = null; });
 
 // ---------------------------------------------------------------- from a choice to its case
 // a choice is { roads, widen, lines, bus } and a case is the same with the bus fleet and speed spelled out
