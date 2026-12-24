@@ -5,7 +5,7 @@ window.Decide = (() => {
 'use strict';
 const { $, $$, esc, nfi, pct, people, hav, icon } = CS;
 let H, D, S, ANS, Z, pop, tot, map, baseL, canvas, deco, marks, tip, lineLayer, openLayer, xlayer, xsvg, zones = [], hover = null, P = [], grid = null, fitted = false, cache = {}, RUN = 0, zonesShown = true, viewKey = 'city', lastFit = null;
-const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null, x: {} };
+const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', mine: 'BKC', custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null, x: {} };
 const SEQ = ['#cfe3fb', '#8dbdf2', '#3f8fe8', '#1c62bd', '#0d3a78'], NEED = ['#f3f1ec', '#fbd9b5', '#f5a55b', '#d9691a', '#93400a'], GRADE = { A: '#0d6b3a', B: '#4c9a52', C: '#c9a227', D: '#d9691a', E: '#b3261e' }, NONE = '#e4e7ea', GAIN = '#12a06a';
 const TASKS = [
   ['plan', 'Test a plan', 'Test a plan before it is built', 'Open a metro line, add buses or speed them up, and see who gains.'],
@@ -28,7 +28,7 @@ const EXT = {};
 function extend(id, x) { EXT[id] = Object.assign(EXT[id] || {}, x); }
 // A question typed on Home lands on a screen with its settings. settingsFor() merges settings into what a screen reads from
 // its state; asked() keeps what was typed, to show above the answer until the reader moves to another question.
-function settingsFor(id, o) { const t = taskOf(id); if (!t || !o) return; if (BUILTIN.includes(t)) { if (o.hub && S && S.hubs.some(h => h.id === o.hub)) ST.hub = o.hub; } else ST.x[id] = Object.assign(ST.x[id] || {}, o); }
+function settingsFor(id, o) { const t = taskOf(id); if (!t || !o) return; if (BUILTIN.includes(t)) { if (o.hub && S && S.hubs.some(h => h.id === o.hub)) ST.hub = ST.mine = o.hub; } else ST.x[id] = Object.assign(ST.x[id] || {}, o); }
 // the answer is in the side panel, so asking for one opens a panel that was folded away
 const unfold = () => { if (CS.side.dec.folded) CS.side.dec.open(true); };
 function asked(a) { ST.asked = a || null; ST.fresh = true; if (a) unfold(); }
@@ -36,6 +36,15 @@ function register(t) { if (taskOf(t.id)) return; EXTRA.push(t); if (S) { try { h
 const dec8 = b => { const s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 const planned = () => S.lines.filter(l => l.status !== 'open'), building = () => S.lines.filter(l => l.status === 'building');
 const hubIdx = () => S.hubs.findIndex(h => h.id === ST.hub), hubName = () => S.hubs[hubIdx()].name;
+// Where trips are measured to: one control under the question, the same on every screen that has it. It is left standing
+// while an answer is worked out again, so a reader changing it from the keyboard keeps their place.
+function pickHub(id, list, cur, cb) {
+  const box = $('#dc-to'); if (!box) return; box.dataset.task = ST.task;
+  if (!$('#' + id, box)) box.innerHTML = `<label class="to"><span>${icon('site', 18)} Measure trips to</span><select id="${id}">${list.map(h => `<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select></label>`;
+  const s = $('#' + id, box); s.value = cur; s.onchange = () => cb(s.value);
+}
+// the three built-in screens share one choice. ST.mine is the reader's own, kept when a ready-made plan sets another
+const pickTo = then => pickHub('dc-hub', S.hubs, ST.hub, v => { ST.hub = ST.mine = v; if (then) then(); render(); });
 const lineKm = l => ANS.rank.km[l.id];
 const wardName = id => ((D.wards.wards.find(x => x.id === id) || {}).name || '').split(',')[0];
 const mins = v => nfi(v) + ' min', cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -79,7 +88,7 @@ const PRESETS = [['today', 'Today'], ['metro', 'Finish the lines under construct
 const plans = () => ({ today: [[], 0, 0], metro: [building().map(l => l.id), 0, 0], fleet: [[], 2, 0], lanes: [[], 0, 2], air: [['P8'], 0, 0, 'NMIA'], all: [planned().map(l => l.id), 2, 2] });
 function preset(p) {
   const [on, fleet, speed, hub] = plans()[p]; ST.on = new Set(on); ST.fleet = fleet; ST.speed = speed;
-  if (p !== 'all') { ST.custom.stations = []; ST.drawing = false; ST.hub = hub || 'BKC'; }
+  if (p !== 'all') { ST.custom.stations = []; ST.drawing = false; ST.hub = hub || ST.mine; }
 }
 // which one is on now, so a plan that is already set can be seen to be set
 const isPreset = p => { const [on, fleet, speed, hub] = plans()[p]; return !ST.custom.stations.length && ST.fleet === fleet && ST.speed === speed && ST.on.size === on.length && on.every(id => ST.on.has(id)) && (!hub || ST.hub === hub); };
@@ -95,12 +104,11 @@ function planInputs() {
       ${n || ST.drawing ? `<div class="two"><label class="f">Speed, ${ST.custom.kmh} km/h<input type="range" id="dc-kmh" min="15" max="60" step="1" value="${ST.custom.kmh}"></label><label class="f">A train every ${ST.custom.head} min<input type="range" id="dc-head" min="2" max="20" step="1" value="${ST.custom.head}"></label></div>` : ''}</div>` : ''}
     <div class="fld"><div class="lbl">BEST bus fleet</div><div class="seg" id="dc-fleet">${fl.map((f, i) => `<button data-i="${i}" aria-pressed="${ST.fleet === i}">${nfi(f)}<small>${['today', 'next target', 'long-term plan'][i]}</small></button>`).join('')}</div></div>
     <div class="fld"><div class="lbl">Average bus speed</div><div class="seg" id="dc-speed">${sp.map((v, i) => `<button data-i="${i}" aria-pressed="${ST.speed === i}">${v} km/h<small>${['today', 'some bus lanes', 'lanes citywide'][i]}</small></button>`).join('')}</div></div>
-    </details>
-    <label class="f fld">Measure trips to<select id="dc-hub">${S.hubs.map(h => `<option value="${h.id}"${h.id === ST.hub ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>`;
+    </details>`;
   $$('#dc-pre .chip').forEach(c => c.onclick = () => { preset(c.dataset.p); render(); });
   $$('.sc-line').forEach(b => b.onclick = () => { const id = b.dataset.l; ST.on.has(id) ? ST.on.delete(id) : ST.on.add(id); render(); });
   $$('#dc-fleet button').forEach(b => b.onclick = () => { ST.fleet = +b.dataset.i; render(); }); $$('#dc-speed button').forEach(b => b.onclick = () => { ST.speed = +b.dataset.i; render(); });
-  $('#dc-hub').onchange = e => { ST.hub = e.target.value; render(); }; $('#dc-fold').ontoggle = e => { ST.planOpen = e.target.open; };
+  pickTo(); $('#dc-fold').ontoggle = e => { ST.planOpen = e.target.open; };
   const dr = $('#dc-draw'); if (dr) dr.onclick = () => { ST.drawing = !ST.drawing; render(); if (ST.drawing) $('#dc-mapbox').scrollIntoView({ block: 'nearest' }); };
   const u = $('#dc-undo'); if (u) u.onclick = () => { ST.custom.stations.pop(); render(); }; const w = $('#dc-wipe'); if (w) w.onclick = () => { ST.custom.stations = []; ST.drawing = false; render(); };
   const k = $('#dc-kmh'); if (k) k.onchange = e => { ST.custom.kmh = +e.target.value; render(); }; const hd = $('#dc-head'); if (hd) hd.onchange = e => { ST.custom.head = +e.target.value; render(); };
@@ -138,8 +146,8 @@ async function rank() {
   const rows = rankData().slice(), by = ST.rankBy, val = r => by === 'reach' ? r.reach : by === 'save' ? r.save : by === 'perkm' ? r.save / r.km : (r.catch || 0);
   rows.sort((a, b) => val(b) - val(a)); const best = rows[0], perkm = rows.slice().sort((a, b) => b.save / b.km - a.save / a.km)[0], hub = esc(hubName());
   if (!ST.rankSel || !rows.find(r => r.l.id === ST.rankSel)) ST.rankSel = best.l.id; const sel = rows.find(r => r.l.id === ST.rankSel);
-  $('#dc-in').innerHTML = `<div class="two"><label class="f">Rank by<select id="dc-by"><option value="reach">Gain in city reach</option><option value="save">Residents saving 10 minutes</option><option value="catch">New residents near a station</option><option value="perkm">Benefit per kilometre</option></select></label><label class="f">Trips measured to<select id="dc-hub">${S.hubs.map(h => `<option value="${h.id}"${h.id === ST.hub ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label></div>`;
-  $('#dc-by').value = by; $('#dc-by').onchange = e => { ST.rankBy = e.target.value; ST.rankSel = null; render(); }; $('#dc-hub').onchange = e => { ST.hub = e.target.value; ST.rankSel = null; render(); };
+  $('#dc-in').innerHTML = `<label class="f">Rank by<select id="dc-by"><option value="reach">Gain in city reach</option><option value="save">Residents saving 10 minutes</option><option value="catch">New residents near a station</option><option value="perkm">Benefit per kilometre</option></select></label>`;
+  $('#dc-by').value = by; $('#dc-by').onchange = e => { ST.rankBy = e.target.value; ST.rankSel = null; render(); }; pickTo(() => { ST.rankSel = null; });
   const f = `Opened on its own, <b>${esc(best.l.short)}</b> does most: <b>${people(best.save)} residents</b> would save 10 minutes or more on the trip to ${hub}, and the share of the city an average resident reaches in 45 minutes rises from ${pct(best.R.acc0)} to ${pct(best.R.acc1)}.` + (perkm.l.id !== best.l.id ? ` Per kilometre built, ${esc(perkm.l.short)} gives most.` : '');
   const tb = `<div class="tblwrap"><table class="tbl" id="dc-rank"><thead><tr><th>#</th><th>Line</th><th class="r">Save 10 min to ${esc(S.hubs[hubIdx()].id === 'BKC' ? 'BKC' : hubName().split(' ')[0])}</th><th class="r">City reach</th><th class="r">Newly within 1 km</th></tr></thead><tbody>${rows.map((r, i) => `<tr data-l="${r.l.id}" class="${r.l.id === ST.rankSel ? 'sel' : ''}" tabindex="0"><td class="num">${i + 1}</td><td><i class="dot" style="background:${r.l.color}"></i><b>${esc(r.l.short)}</b><small>${r.km.toFixed(1)} km · ${r.l.status === 'building' ? 'under construction' : 'proposed'}</small></td><td class="r num">${people(r.save)}</td><td class="r num">+${(r.reach * 100).toFixed(1)} pts</td><td class="r num" data-catch="${r.l.id}">${r.catch == null ? '…' : people(r.catch)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Tap a row to see that line on the map. Each line is tested alone, on today's bus and rail network.</p>`;
   const why = `Each line is added with the sketch model, which was within 5 minutes for ${pct(ANS.rel.within5)} of trips on four open lines. Stations and speeds are as published; the Gold Line route is indicative.`;
@@ -198,7 +206,7 @@ function gaps() {
 // ---------------------------------------------------------------- 5. metro so far
 function metro() {
   const e = ANS.metro.h[ST.hub], t0 = bytes(ANS.nometro[ST.hub]), t1 = bytes(ANS.today[ST.hub]), R = { hubT0: e.T0, hubT1: e.T1, in45_0: e.in45_0, in45_1: e.in45_1, acc0: ANS.metro.acc0, acc1: ANS.base.acc, top: tops(e.w), saved: i => t0[i] - t1[i] }; ST.R = R; const c = D.summary.city, m = D.summary.metro, hub = esc(hubName()), d45 = R.in45_1 - R.in45_0;
-  $('#dc-in').innerHTML = `<label class="f fld">Measure trips to<select id="dc-hub">${S.hubs.map(h => `<option value="${h.id}"${h.id === ST.hub ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>`; $('#dc-hub').onchange = e => { ST.hub = e.target.value; render(); };
+  $('#dc-in').innerHTML = ''; pickTo();
   const f = `The ${m.open_lines} metro lines open today put <b>${people(d45)} more residents</b> within 45 minutes of ${hub} and cut the average trip there from ${nfi(R.hubT0)} to ${nfi(R.hubT1)} minutes. Residents within 1 km of rail or metro rose from ${pct(c.arail_railonly)} to ${pct(c.arail)}.`;
   const kp = [['Residents within 45 minutes of ' + hub, delta(R.in45_0, R.in45_1, people)], ['Average morning trip to ' + hub, delta(R.hubT0, R.hubT1, mins, false)], ['Share of the city an average resident reaches in 45 minutes', delta(R.acc0, R.acc1, pct)], ['Residents within 1 km of rail or metro', delta(c.arail_railonly, c.arail, pct)]];
   const top = R.top, why = `Both sides are full timetable runs. No metro timetable is published, so trains are taken as one every ${m.headway_min} minutes at ${m.kmh} km/h; the published end-to-end time on Line 3 is 54 minutes against 59 here.`;
@@ -285,7 +293,7 @@ function kitFor(t, token) {
   return { $, $$, esc, nfi, pct, people, icon, hav, mins, cap, plain, D, S, Z, pop, tot, map, L: window.L, layer: xlayer, svg: xsvg, canvas: marks, deco, state: st, alive, REL, SEQ, NEED, GRADE, NONE,
     load: H.load, pub: CS.pub, api: CS.api, get engine() { return CS.engine; }, get internal() { return CS.internal; }, ext: EXT[t.id] || {}, wardName,
     rerender: () => { if (ST.task === t.id) render(); },
-    inputs: html => { if (alive()) $('#dc-in').innerHTML = html; },
+    inputs: html => { if (alive()) $('#dc-in').innerHTML = html; }, pickHub: (id, list, cur, cb) => { if (alive()) pickHub(id, list, cur, cb); },
     finding, tiles, bars, rel, actions, delta, basis, gradeOf, checks, assume, val,
     out: (html, strip, note) => { if (alive()) out(html, strip, note); },
     paint: o => { if (!alive()) return; if (!o.keepView) cityView(); paint(o); }, zonesOff: () => { if (alive()) zonesOff(); }, cityView: () => { if (alive()) cityView(); },
@@ -324,16 +332,18 @@ addEventListener('beforeprint', fitNote); addEventListener('afterprint', unfitNo
 function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.finding}\n` + (N.sample ? `\nSample data. ${N.sample}\n` : ''); if (N.rows) t += '\n' + N.rows.map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; if (N.table) t += '\n' + [N.table[0]].concat(N.table[1]).map(r => r.join(' | ')).join('\n') + '\n'; if (N.list && N.list[1].length) t += `\n${N.list[0]}\n` + N.list[1].map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; return t + `\nHow far to trust it. ${N.rel}\n\nSource: City Stack, Greater Mumbai.`; }
 
 // ---------------------------------------------------------------- tour
-const TOUR = [['#dc-switch', 'Start with the question', 'Every question is here, in groups. Pick the one in front of you.'], ['#dc-finding', 'Read the finding', 'It comes first on every screen: the answer in a sentence or two you can repeat in a meeting.'], ['#dc-in', 'Change the settings', 'Choose a plan, a place or a destination. The finding, the figures and the map change with it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
+const TOUR = [['#dc-switch', 'Start with the question', 'Every question is here, in groups. Pick the one in front of you.'], ['#dc-to', 'Set the destination', 'Trip times on this screen are measured to this place. Pick another, and the finding, the figures and the map change with it.'], ['#dc-finding', 'Read the finding', 'It comes first on every screen: the answer in a sentence or two you can repeat in a meeting.'], ['#dc-in', 'Change the settings', 'Choose a plan or a place. The finding, the figures and the map change with it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
+// a screen with no destination, or with no settings of its own, leaves that step out
+const stops = () => TOUR.filter(s => !['#dc-to', '#dc-in'].includes(s[0]) || ($(s[0]) || {}).childElementCount);
 function tour(i = 0) {
-  const T = $('#tour'); if (i >= TOUR.length) { T.hidden = true; return; } unfold();
+  const T = $('#tour'), all = stops(); if (i >= all.length) { T.hidden = true; return; } unfold();
   if (location.hash.slice(1) !== ST.task) { location.hash = '#' + ST.task; }
-  const [sel, h, p] = TOUR[i], el = $(sel); if (!el) return tour(i + 1); el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.6 ? 'start' : 'center' });
+  const [sel, h, p] = all[i], el = $(sel); if (!el) return tour(i + 1); el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.6 ? 'start' : 'center' });
   // the map on a phone, and the list of questions on a wide screen, stay at the top: bring a part that slid under them back
-  const ph = getComputedStyle($('#dc-mapbox')).position === 'sticky', over = i < 2 ? 0 : $(ph ? '#dc-mapbox' : '#dc-switch').getBoundingClientRect().bottom + 12 - el.getBoundingClientRect().top; if (over > 0) $(ph ? '#main' : '#dc-panel').scrollTop -= over;
+  const ph = getComputedStyle($('#dc-mapbox')).position === 'sticky', over = ['#dc-switch', '#dc-to', '#dc-finding'].includes(sel) ? 0 : $(ph ? '#dc-mapbox' : '#dc-switch').getBoundingClientRect().bottom + 12 - el.getBoundingClientRect().top; if (over > 0) $(ph ? '#main' : '#dc-panel').scrollTop -= over;
   setTimeout(() => { const r = el.getBoundingClientRect(), W = innerWidth, Hh = innerHeight, sp = $('#tour-spot'), card = $('#tour-card'); T.hidden = false;
     const top = Math.max(4, r.top - 6); sp.style.cssText = `left:${Math.max(4, r.left - 6)}px;top:${top}px;width:${Math.min(W - 8, r.width + 12)}px;height:${Math.min(Hh - 4, r.bottom + 6) - top}px`;
-    card.innerHTML = `<small>${i + 1} of ${TOUR.length}</small><h3>${h}</h3><p>${p}</p><div class="acts"><button class="btn" id="tour-x">Close</button><button class="btn pri" id="tour-n">${i === TOUR.length - 1 ? 'Done' : 'Next'}</button></div>`;
+    card.innerHTML = `<small>${i + 1} of ${all.length}</small><h3>${h}</h3><p>${p}</p><div class="acts"><button class="btn" id="tour-x">Close</button><button class="btn pri" id="tour-n">${i === all.length - 1 ? 'Done' : 'Next'}</button></div>`;
     // below what it points at, else beside it, else above it, else at the foot of the window
     const ch = card.offsetHeight + 20, below = r.bottom + ch < Hh, beside = !below && r.right + 330 < W, above = r.top - ch > 0;
     card.style.cssText = `left:${beside ? r.right + 20 : Math.max(10, Math.min(W - 320, r.left))}px;` + (below ? `top:${r.bottom + 14}px` : beside ? `top:${Math.max(12, Math.min(Hh - ch, r.top - 6))}px` : above ? `top:${r.top - ch + 4}px` : 'bottom:12px');
@@ -356,7 +366,7 @@ function render() {
   RUN++; if (HOOK.leave) { try { HOOK.leave(); } catch (e) { console.error(e); } } HOOK.zone = HOOK.map = HOOK.leave = null; if (xlayer) xlayer.clearLayers(); stage(null); views(null); if (TIME && TIME.task !== ST.task) timeline(null); const lg = $('#dc-legend'); if (lg) lg.hidden = false;
   // a decision can ask for the open metro lines to be left off its map (metro: false), where coloured lines would read as part of the answer
   if (map && openLayer) { const want = t.metro !== false; if (want !== map.hasLayer(openLayer)) { if (want) openLayer.addTo(map); else map.removeLayer(openLayer); } }
-  FIND = '';
+  FIND = ''; const to = $('#dc-to'); if (to && to.dataset.task !== ST.task) to.innerHTML = '';
   if (t.run) runExtra(t);
   else { cityView(); const tk = RUN, fail = e => { if (tk !== RUN) return; $('#dc-find').innerHTML = ''; $('#dc-out').innerHTML = `<p style="color:var(--bad)">This answer could not be worked out (${esc(e.message)}).</p>`; console.error(e); }; try { Promise.resolve(({ plan, rank, site, gaps, metro })[ST.task]()).catch(fail); } catch (e) { fail(e); } }
 }
@@ -425,7 +435,7 @@ function init(helpers) {
   $('#note-copy').onclick = () => { const done = m => { $('#note-copied').textContent = m; }; try { navigator.clipboard.writeText(noteText()).then(() => done('Copied'), () => done('Copy is blocked here. Select the text instead.')); } catch (e) { done('Copy is blocked here. Select the text instead.'); } };
   const pr = $('#note-print'); if (/claude|anthropic/i.test(location.hostname)) pr.hidden = true; pr.onclick = () => { try { fitNote(); window.print(); } catch (e) {} };
   // a plan nobody has set yet opens on the one Home speaks of, so that Home's line and the tour both lead to a finding
-  const showPlan = () => { if (isToday()) { preset('metro'); ST.fresh = true; } };
+  const showPlan = () => { if (isToday()) { ST.mine = 'BKC'; preset('metro'); ST.fresh = true; } };
   $('#v-home').onclick = e => { const b = e.target.closest('#heads button'); if (e.target.closest('#heads a, #qs a')) unfold();
     if (b) { LIT = b.parentNode.dataset.head; drawHome(); } else if (e.target.closest('[data-head="plan"] a, #qs a[href="#plan"]')) showPlan(); };
   $$('[data-tour]').forEach(b => b.onclick = e => { e.preventDefault(); const at = location.hash.slice(1), here = BUILTIN.some(t => t.id === at); if (!here || at === 'plan') showPlan(); if (!here) location.hash = '#plan'; else if (ST.fresh) show(at); setTimeout(() => tour(0), 350); });

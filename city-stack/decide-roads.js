@@ -13,10 +13,9 @@ Decide.register({
     const R = await k.load('roads'); if (!k.alive()) return;
     st.hub = st.hub || 'BKC'; st.per = st.per || 'am'; st.map = st.map || 'gap';
     const h = Math.max(0, R.hubs.findIndex(x => x.id === st.hub)), P = R.periods.find(p => p.id === st.per) || R.periods[0], hub = esc(R.hubs[h].name);
-    k.inputs(`<div class="two"><label class="f">Trips to<select id="rd-hub">${R.hubs.map(x => `<option value="${x.id}"${x.id === st.hub ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-      <label class="f">Time of day<select id="rd-per">${R.periods.map(p => `<option value="${p.id}"${p.id === st.per ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label></div>
+    k.pickHub('rd-hub', R.hubs, st.hub, v => { st.hub = v; k.rerender(); });
+    k.inputs(`<label class="f">Time of day<select id="rd-per">${R.periods.map(p => `<option value="${p.id}"${p.id === st.per ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
       <div class="fld"><div class="lbl">Colour the map by</div><div class="seg" id="rd-map"><button data-m="gap" aria-pressed="${st.map === 'gap'}">Transit against car</button><button data-m="lost" aria-pressed="${st.map === 'lost'}">Minutes lost to traffic</button></div></div>`);
-    k.$('#rd-hub').onchange = e => { st.hub = e.target.value; k.rerender(); };
     k.$('#rd-per').onchange = e => { st.per = e.target.value; k.rerender(); };
     k.$$('#rd-map button').forEach(b => b.onclick = () => { st.map = b.dataset.m; k.rerender(); });
 
