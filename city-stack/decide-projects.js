@@ -28,7 +28,7 @@ window.Decide.register({
   id: 'projects', group: 'growth', icon: 'projects', short: 'Projects by date', title: 'What opens, and when?', metro: false,
   blurb: 'Every road, bridge, tunnel, metro and rail project in the city on its date, with a bar that moves through the months.',
   lead: {
-    file: 'register',
+    file: 'register', pub: true,
     say(k, d) { const R = due(d.rows.filter(r => r.group === 'roads'), today(d)); return R.length < 2 ? null : [`<b>${k.nfi(R.length)} road, bridge and tunnel projects</b> are due to open between ${T.name(T.month(R[0].target.on))} and ${by(R[R.length - 1].target.on)}.`, d.reliability.grade]; },
     show(k, d) {
       const R = due(d.rows.filter(r => r.group === 'roads' && (r.line || r.at)), today(d)), blue = SETS.roads[1], y = k.Z.map(z => z.pt[0]), x = k.Z.map(z => z.pt[1]);
@@ -38,7 +38,7 @@ window.Decide.register({
     } },
 
   async run(k) {
-    const d = await k.load('register'); if (!k.alive()) return;
+    const d = await k.pub('register'); if (!k.alive()) return;
     const { $, $$, esc, L, map } = k, st = k.state, now = today(d), phone = matchMedia('(max-width:820px)').matches, sets = Object.keys(SETS).filter(g => d.rows.some(r => r.group === g));
     if (!sets.includes(st.set)) st.set = 'all';
     const plans = st.set === 'plans', mine = d.rows.filter(r => (st.set === 'all' ? r.group !== 'plans' : r.group === st.set)), S = (r, m) => T.state(r, m, now);
@@ -68,7 +68,8 @@ window.Decide.register({
 
     // ---- the list, each with where its dates come from
     const src = r => { const all = ['target', 'opened', 'start', 'ends'].filter(f => r[f]).map(f => r[f]).concat(r.links || []), one = [...new Map(all.map(s => [s.url || s.by, s])).values()];
-      return 'Source: ' + one.map(s => (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.by)}</a>` : esc(s.by))).join(', ') + '.'; };
+      return (one.length > 1 ? 'Sources: ' : 'Source: ') + one.map(s => (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.by)}</a>` : esc(s.by))).join('; ') + '.'; };
+    const brief = s => String(s || '').replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]+(?= \d{4})/g, '$1');          // for the note's table, where each row has one line
     const stop = s => (s ? esc(s) + (/[.?!]$/.test(s) ? ' ' : '. ') : '');
     const item = r => `<div class="pj" data-id="${esc(r.id)}"><button type="button"><i class="pj-i" role="img" style="--c:${SETS[r.group][1]}"></i><b>${esc(r.name)}</b><span class="num">${r.status !== 'open' && r.target ? T.words(r.target.on) : r.opened ? T.words(r.opened.on) : r.ends || r.start ? T.words((r.ends || r.start).on) : ''}</span></button>
       <p>${stop(r.agency)}${stop(r.place)}${stop(r.note)}${r.ends ? `From ${T.words(r.start.on)} to ${T.words(r.ends.on)}. ` : ''}${r.likely ? `A later report gives ${T.words(r.likely.on)} (${r.likely.url ? `<a href="${esc(r.likely.url)}" target="_blank" rel="noopener">${esc(r.likely.by)}</a>` : esc(r.likely.by)}). ` : ''}${src(r)}</p></div>`;
@@ -79,8 +80,8 @@ window.Decide.register({
     k.out(`<div id="pj-top"></div>` + (plans ? `<div class="pjs">${none.concat(done).map(item).join('')}</div>` : (D.length ? `<h4>Due to open</h4><div class="pjs">${D.map(item).join('')}</div>` : '') + fold('pj-none', 'No date given yet', none) + fold('pj-done', 'Open already', done)) +
       k.basis(d.prov) + k.rel(d.reliability.grade, esc(d.reliability.why), '') + k.checks(d.checks) + k.actions(), null, {
       get title() { return plans ? 'Programmes and studies' : st.at > now ? `What opens by the end of ${T.name(st.at)}` : 'What opens, and when'; }, get finding() { return k.plain(F.text); },
-      get table() { return [['Project', 'Agency', plans ? 'Date' : 'Target date', 'Source', plans ? 'State' : st.at > now ? 'By then' : 'State'], (plans ? none.concat(done) : D).map(r => { const s = r.target || r.opened || r.ends || r.start || (r.links || [])[0] || {}; return [r.name, r.agency, r.target ? T.words(r.target.on) : when(r), s.by || '', plans ? WORD[r.status] : S(r, st.at) === 'open' ? 'Due to be open' : WORD[S(r, st.at)]]; })]; },
-      rel: 'Indicative. ' + d.reliability.why, basis: `The city's project register as of ${T.words(d.asof)}. Each date is from the report or paper named beside it.`, get figcap() { return `Projects at the end of ${T.name(st.at)}: solid lines open or due to be open, dashed lines being built.`; },
+      get table() { return [['Project', 'Agency', plans ? 'Date' : 'Target date', 'Source', plans ? 'State' : st.at > now ? 'By then' : 'State'], (plans ? none.concat(done) : D).map(r => { const s = r.target || r.opened || r.ends || r.start || (r.links || [])[0] || {}; return [r.name, r.agency, brief(r.target ? T.words(r.target.on) : when(r)), brief(s.by), plans ? WORD[r.status] : S(r, st.at) === 'open' ? 'Due to open' : WORD[S(r, st.at)]]; })]; },
+      rel: 'Indicative. ' + d.reliability.why, basis: `The city's project register as of ${T.words(d.asof)}. Each date is from the report or paper named beside it.`, get figcap() { return `Projects at the end of ${T.name(st.at)}: solid lines open or due to be open, dashed lines being built, dotted lines planned.`; },
       limits: 'A date is as exact as its source: a target of 2028 counts as open at the end of 2028. Some lines are drawn roughly between the ends of a project.', foot: 'Prepared with City Stack. Map: OpenStreetMap.' });
     // A phone shows the finding above the map. It is given the room its longest wording needs, so that the bar does not move
     // under the finger that drags it.
@@ -120,11 +121,12 @@ window.Decide.register({
         e.classList.toggle('on', S(t.r, st.at) === 'open');
       }
       // the base map's own names give way to these
-      if (lab) [...lab.children].forEach(e => { const b = e.getBoundingClientRect(), q = [b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]; e.style.visibility = full.some(f => hit(f, q)) ? 'hidden' : ''; });
+      const spots = drawn.filter(q => !q.r.line).map(q => map.latLngToContainerPoint(q.r.at)).map(p => [p.x - 8, p.y - 8, p.x + 8, p.y + 8]);
+      if (lab) [...lab.children].forEach(e => { const b = e.getBoundingClientRect(), q = [b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]; e.style.visibility = full.concat(spots).some(f => hit(f, q)) ? 'hidden' : ''; });
     }
     const legend = m => { const line = (dash, w) => `<svg width="22" height="8" aria-hidden="true"><path d="M2 4h18" stroke="#0f1c2e" stroke-width="${w}" stroke-linecap="round" fill="none"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>`;
       k.legend(`<div class="t">${m === now ? 'Projects today' : 'Projects at the end of ' + T.name(m)}</div>` + (st.set === 'all' ? sets.filter(g => g !== 'plans').map(g => `<div class="row"><span class="sw" style="background:${SETS[g][1]}"></span>${SETS[g][0]}</div>`).join('') : '') +
-        `<div class="row">${line('', 4)}${m > now ? 'Open or due by then' : 'Open'}</div><div class="row">${line('5 5', 3)}Being built</div><div class="row">${line('0.5 5', 2.4)}Planned, no date yet</div>`); };
+        `<div class="row">${line('', 4)}${m > now ? 'Open or due by then' : 'Open'}</div><div class="row">${line('5 5', 3)}Being built</div><div class="row">${line('0.5 5', 2.4)}Planned</div>`); };
 
     // ---- a month: everything that follows the handle
     let shown = '';
@@ -143,8 +145,8 @@ window.Decide.register({
     $$('.pj > button').forEach(b => { b.onclick = () => pick(b.parentNode.dataset.id); });
 
     const num = f => r => (r[f] ? T.month(r[f].on) : null), [start, target, opened, likely, ends] = ['start', 'target', 'opened', 'likely', 'ends'].map(num);
-    const bar = k.timeline({ label: 'Month', from, to, at: st.at, now, groups: Object.fromEntries(sets.map(g => [g, [SETS[g][0], SETS[g][1]]])), room: () => (matchMedia('(max-width:820px)').matches ? 34 : 92),
-      rows: mine.map(r => ({ id: r.id, name: r.name, group: r.group, when: when(r), start: start(r), open: r.status === 'open' ? opened(r) : target(r), likely: likely(r), ends: ends(r) })),
+    const bar = k.timeline({ label: 'Month', from, to, at: st.at, now, groups: Object.fromEntries(sets.map(g => [g, [SETS[g][0], SETS[g][1]]])), room: () => (matchMedia('(max-width:820px)').matches ? 34 : Math.max(92, Math.min(118, Math.round(innerHeight * 0.15)))),
+      rows: mine.map(r => ({ id: r.id, name: r.name, group: r.group, done: r.status === 'open', when: when(r), start: start(r), open: r.status === 'open' ? opened(r) : target(r), likely: likely(r), ends: ends(r) })),
       say: m => { const t = tally(m); return plans ? ['', ''] : [`${k.nfi(t.open)} open`, `${k.nfi(t.open)} open${m > now ? ' or due to be open' : ''}, ${k.nfi(t.rest)} being built or planned`]; }, move: month, over: id => { if (hot !== id) { hot = id; look(st.at); } } });
 
     // the map opens on the projects with a date, or on all of them where none has one
