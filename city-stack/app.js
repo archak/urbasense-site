@@ -70,7 +70,7 @@ function classify(def) {
 }
 
 // ------------------------------------------------------------------ map
-let map, mainCanvas, decoCanvas, markCanvas, tip, baseLayer;
+let map, mainCanvas, decoCanvas, markCanvas, tip, pop, baseLayer;
 const L_ = {};               // layer groups
 const hits = { rail: [], stops: [], live: [], aq: [] };   // marker hit lists
 let zoneLayers = [], hoverZone = null;
@@ -88,8 +88,8 @@ function initMap() {
   $('#v-map').addEventListener('cs-side', () => map.invalidateSize({ animate: false }));          // the side panel was dragged or folded
   map.on('mousemove', e => showTip(e));
   map.on('mouseout', () => map.closeTooltip(tip));
-  map.on('click', e => { if (map.getZoom() < 12) return; const h = hitMarker(e.containerPoint, 12); if (h) L.popup({ maxWidth: 260 }).setLatLng(h.ll).setContent(h.html).openOn(map); });
-  map.on('moveend', () => { if ($('#l-stops').checked) drawStops(); });
+  map.on('click', e => { if (map.getZoom() < 12) return; const h = hitMarker(e.containerPoint, 12); if (h) { pop = L.popup({ maxWidth: 260 }).setLatLng(h.ll).setContent(h.html).openOn(map); pop.h = h; pop.options.autoPan = !h.d; } });   // a popup on a bus follows its dot (busTip): it must not pull the map along
+  LV.z = map.getZoom(); map.on('moveend', () => { LV.z = map.getZoom(); busGlide(); if ($('#l-stops').checked) drawStops(); });
   return true;
 }
 function hitMarker(pt, tol) {
@@ -98,7 +98,7 @@ function hitMarker(pt, tol) {
   return best;
 }
 function showTip(e) {
-  const h = hitMarker(e.containerPoint, 9); let html = null, ll = e.latlng;
+  const h = tip.h = hitMarker(e.containerPoint, 9); let html = null, ll = e.latlng;
   if (h) { html = h.html; ll = h.ll; }
   else if (hoverZone != null) { const r = rows()[hoverZone], def = ind(), v = def.get(r, hoverZone); html = `<b>${esc(zoneName(r))}</b><br>${esc(def.label)}: ${v == null ? 'select a zone' : def.fmt(v)}`; }
   if (html) { tip.setLatLng(ll).setContent(html); if (!map.hasLayer(tip)) map.openTooltip(tip); } else map.closeTooltip(tip);
@@ -224,7 +224,8 @@ function toggleBase() {
   else if (baseLayer) baseLayer.remove();
   styleZones();
 }
-const note = t => { const n = $('#mapnote'); n.hidden = !t; n.textContent = t; };
+// the map's note: the standing lines of the live buses (busNote), and under them a passing line from any layer
+const note = (t, live) => { const n = $('#mapnote'); if (live) note.live = t; else note.t = t && `<div>${esc(t)}</div>`; n.innerHTML = (note.live || '') + (note.t || ''); n.hidden = !n.firstChild; };
 
 // ---- profile
 const ord = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
@@ -389,7 +390,8 @@ function renderChecks() {
 }
 
 // ------------------------------------------------------------------ live tab
-const LV = { buses: null, hist: [] }, LIVEX = { tiles: [], keys: [] }; let busTimer = null;
+// dots: the dot of each bus on the map, by the bus's id. glide: the dots on the move. bad: when the last fetch failed. z: the zoom the map last settled at
+const LV = { buses: null, hist: [], dots: new Map(), glide: new Set(), bad: 0 }, LIVEX = { tiles: [], keys: [] }; let busTimer = null, busFrame = 0;
 function renderLive() {
   const host = $('#live'); if (!host || !D.summary) return;
   if (S.live === null) { host.innerHTML = '<p class="muted">Checking whether outside data services can be reached.</p>'; return; }
@@ -410,7 +412,7 @@ function renderLive() {
     <div class="card"><h3>What this tab shows once hosted</h3><ul class="small" style="margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;max-width:70ch"><li>Buses on the road now against the number the calibrated timetable expects, with median delay.</li><li>Rain for the next 48 hours beside the tide, with any hours where heavy rain meets high water.</li><li>PM2.5 at every CPCB monitor, banded on the national index.</li></ul></div>`;
     return;
   }
-  host.innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;align-items:end;flex-wrap:wrap"><div><h2>Live feeds</h2><p class="lede" style="margin-top:6px">Called from your browser just now. Bus data refreshes every 30 seconds while this tab is open.</p></div><button class="btn pri" id="lv-refresh">Refresh all</button></div>
+  host.innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;align-items:end;flex-wrap:wrap"><div><h2>Live feeds</h2><p class="lede" style="margin-top:6px">Called from your browser just now. Bus data refreshes every 15 seconds while this tab is open.</p></div><button class="btn pri" id="lv-refresh">Refresh all</button></div>
   <div class="grid g2">
     <div class="card tile" id="t-bus"><h3>Buses on the road</h3><div class="body muted">Loading</div></div>
     <div class="card tile" id="t-wx"><h3>Weather and rain</h3><div class="body muted">Loading</div></div>
@@ -432,7 +434,9 @@ const tileErr = (id, e, what) => tile(id, `<span style="color:var(--bad)">${what
 const now = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 function liveAll() { liveBuses(); liveWeatherSea(); liveAir(); liveQuakes(); LIVEX.tiles.forEach(t => t.run()); }
 
-async function fetchBuses() {
+// one call at a time, so that a slow answer cannot land on top of a newer one. LV.bad is when the last call failed, 0 after one that worked
+const fetchBuses = () => (LV.busy = LV.busy || getBuses().then(b => { LV.bad = 0; return b; }, e => { LV.bad = Date.now(); throw e; }).finally(() => { LV.busy = null; }));
+async function getBuses() {
   const [vp, tu] = await Promise.all([getJSON(srcUrl('rt_vp')), getJSON(srcUrl('rt_tu')).catch(() => ({ entity: [] }))]);
   const ent = (vp.entity || []).filter(e => e.vehicle && e.vehicle.position);
   const ts = +(vp.header && vp.header.timestamp) || Date.now() / 1000;
@@ -442,6 +446,7 @@ async function fetchBuses() {
   return LV.buses;
 }
 async function liveBuses() {
+  busArm(); if (document.hidden) return;
   try {
     const b = await fetchBuses(), s = D.summary; drawLiveBuses();
     const d = new Date(), mins = d.getHours() * 60 + d.getMinutes(), pi = Math.floor((mins - 240) / 5), exp = pi >= 0 && pi < s.profile.BEST.length ? s.profile.BEST[pi] : null;
@@ -451,16 +456,51 @@ async function liveBuses() {
       <dl class="kv" style="margin-top:8px"><dt>Calibrated timetable expects in service now</dt><dd>${exp == null ? 'outside 04:00 to 24:00' : nfi(exp) + ' BEST'}</dd><dt>Median delay against timetable</dt><dd>${med == null ? 'n/a' : (med >= 0 ? '+' : '') + (med / 60).toFixed(1) + ' min'}</dd><dt>More than 5 minutes late</dt><dd>${late == null ? 'n/a' : pct(late)}</dd><dt>Newest position</dt><dd>${age < 5 ? 'just now' : age < 120 ? age + ' s ago' : Math.round(age / 60) + ' min ago'}</dd></dl>
       ${exp ? `<p class="small muted" style="margin-top:8px">${b.ent.length < exp * 0.6 ? 'Fewer buses report than the calibrated timetable expects. Either trackers are missing or service is thinner than the fleet figures imply.' : 'Reporting buses are in line with the calibrated timetable.'}</p>` : ''}
       <div class="src-line">reclaim.city GTFS-Realtime, fetched ${now()}. Tick Live buses on the City map to see them.</div>`);
-  } catch (e) { tileErr('t-bus', e, 'The bus feed'); }
-  clearInterval(busTimer); busTimer = setInterval(() => { if (document.hidden) return; if (S.tab === 'live') liveBuses(); else if ($('#l-live').checked) fetchBuses().then(drawLiveBuses).catch(() => {}); }, 30000);
+  } catch (e) { tileErr('t-bus', e, 'The bus feed'); drawLiveBuses(); }
 }
+// the buses are asked for every 15 seconds while the Live tab is open or the layer is on, never while the page is hidden, and at once when it is seen again
+const busArm = () => { clearInterval(busTimer); busTimer = setInterval(busTick, 15000); };
+function busTick() { if (document.hidden || S.live === false) return; if (S.tab === 'live') liveBuses(); else if (map && $('#l-live').checked) { busArm(); fetchBuses().then(drawLiveBuses, drawLiveBuses).catch(e => console.error(e)); } else clearInterval(busTimer); }
+document.addEventListener('visibilitychange', () => { busTick(); busGlide(); });
+const clock = t => new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+const busAgo = s => { const m = Math.floor(s / 60); return 'Reported ' + (m < 1 ? 'just now' : m < 120 ? m + ' min ago' : Math.round(m / 60) + ' hours ago'); };
+const busHtml = d => `<b>Bus ${esc(d.name)}</b><br>${d.on ? 'On route ' + esc(String(d.on).replace('_', ' ')) : 'Not matched to a trip'}${d.ts ? '<br>' + busAgo(Date.now() / 1000 - d.ts) : ''}`;
+const busLook = k => ({ fillColor: k & 1 ? '#0a7d1c' : '#5a6570', fillOpacity: k & 2 ? 0.4 : 1, opacity: k & 2 ? 0.6 : 1 });      // 1: on a route, 2: not heard of for ten minutes, so paler
+// One dot for each bus, kept from one refresh to the next under the bus's own id. A bus that has moved glides to its new place (busStep), unless
+// that is more than 3 km off or the reader asked for less motion: then it jumps. A new bus appears where it is, and one that has left the feed goes.
 function drawLiveBuses() {
-  if (!map || !LV.buses) return; L_.live.clearLayers(); hits.live = [];
-  if (!$('#l-live').checked) return;
-  for (const e of LV.buses.ent) { const p = e.vehicle.position, tr = e.vehicle.trip, on = tr && (tr.routeId || tr.route_id), ll = L.latLng(p.latitude, p.longitude);
-    L.circleMarker(ll, { renderer: markCanvas, radius: 4, color: '#ffffff', weight: 1.2, fillColor: on ? '#0a7d1c' : '#5a6570', fillOpacity: 1, interactive: false }).addTo(L_.live);
-    hits.live.push({ ll, html: `<b>Bus ${esc((e.vehicle.vehicle && e.vehicle.vehicle.label) || e.id)}</b><br>${on ? 'On route ' + esc(String(on).replace('_', ' ')) : 'Not matched to a trip'}` }); }
-  L_.live.addTo(map);
+  if (!map) return; const b = $('#l-live').checked && LV.buses, seen = new Set(), still = window.matchMedia('(prefers-reduced-motion: reduce)').matches, t = performance.now(), sec = Date.now() / 1000;
+  const rest = (d, ll) => { d.m.setLatLng(ll).setRadius(4); d.h.ll = ll; LV.glide.delete(d); };
+  if (still) for (const d of LV.glide) rest(d, d.ll);
+  for (const e of b ? b.ent : []) { const v = e.vehicle, p = v.position, id = String((v.vehicle && v.vehicle.id) || e.id); if (seen.has(id) || !Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) continue; seen.add(id);
+    const tr = v.trip, on = (tr && (tr.routeId || tr.route_id)) || '', ts = +v.timestamp || 0, k = (on ? 1 : 0) + (ts && sec - ts > 600 ? 2 : 0), ll = L.latLng(p.latitude, p.longitude); let d = LV.dots.get(id);
+    if (!d) { d = { id, k, m: L.circleMarker(ll, { renderer: markCanvas, radius: 4, color: '#ffffff', weight: 1.2, interactive: false, ...busLook(k) }).addTo(L_.live) }; d.h = { d, ll, get html() { return busHtml(d); } }; LV.dots.set(id, d); }
+    else if (!ll.equals(d.ll)) { const at = d.m.getLatLng(); if (still || at.distanceTo(ll) > 3000) rest(d, ll); else { d.a = at; d.t0 = t; LV.glide.add(d); } }
+    if (k !== d.k) d.m.setStyle(busLook(d.k = k));
+    d.ll = ll; d.name = (v.vehicle && v.vehicle.label) || e.id; d.on = on; d.ts = ts; }
+  for (const [id, d] of LV.dots) if (!seen.has(id)) { L_.live.removeLayer(d.m); LV.dots.delete(id); LV.glide.delete(d); }
+  hits.live = [...LV.dots.values()].map(d => d.h);
+  if (b) L_.live.addTo(map); else L_.live.remove();
+  busTip(1); busNote(); busGlide();
+}
+// the glide: a straight line over 20 seconds, drawn 12 times a second at most, and only while a dot is moving, the map is in sight and it is not zooming.
+// The dot swells as it sets off, for a second and a half, because with the whole city in view the way it goes is only a few pixels long.
+function busGlide() { if (!busFrame && LV.glide.size && !document.hidden && S.tab === 'explore') busFrame = setTimeout(() => requestAnimationFrame(busStep), 80); }
+function busStep() {
+  busFrame = 0; if (map.getZoom() !== LV.z) return;                   // mid-zoom the canvas is stretched: the map's moveend starts the glide again
+  const at = performance.now();
+  for (const d of LV.glide) { const f = (at - d.t0) / 20000, r = f < 0.075 ? 4 + 4 * Math.sin(Math.PI * Math.max(f, 0) / 0.075) : 4, ll = f < 1 ? L.latLng(d.a.lat + (d.ll.lat - d.a.lat) * f, d.a.lng + (d.ll.lng - d.a.lng) * f) : d.ll; d.m.setLatLng(ll); if (d.m.getRadius() !== r) d.m.setRadius(r); d.h.ll = ll; if (f >= 1) LV.glide.delete(d); }
+  busTip(); busGlide();
+}
+// an open tip or popup stays on its bus while the dot glides, says the bus's latest after a refresh, and goes when the bus leaves the feed
+function busTip(fresh) {
+  for (const o of [tip, pop]) { const h = o && o.h; if (!h || !h.d || !map.hasLayer(o)) continue;
+    if (LV.dots.get(h.d.id) !== h.d) map.removeLayer(o); else { if (o.getLatLng() !== h.ll) o.setLatLng(h.ll); if (fresh) o.setContent(h.html); } }
+}
+// the lines that show the layer is alive: how many buses and when they were last fetched, or that the last fetch failed and what is shown instead
+function busNote() {
+  const b = LV.buses, n = LV.dots.size;
+  note(!$('#l-live').checked ? '' : `<div>${LV.bad ? `<span style="color:var(--bad)">Not updated at ${clock(LV.bad)}.</span> ${b ? `Showing ${clock(b.at)}.` : 'No buses to show.'}` : b ? `${n === 1 ? '1 bus' : nfi(n) + ' buses'}, updated ${clock(b.at)}` : 'Loading live buses.'}</div>${b ? '<div class="muted">Each bus reports every few minutes, so a dot trails its bus.</div>' : ''}`, 1);
 }
 async function liveWeatherSea() {
   let wx = null, sea = null;
@@ -535,6 +575,7 @@ function route() {
   if (h === 'home' && window.Decide) window.Decide.leads();
   if (h === 'decide' && window.Decide) window.Decide.show(task);
   if (S.tab === 'live' && S.live) liveAll();
+  busGlide();
 }
 // What the engine's own pages may use when it adds them. A page replaces one of the three pages under How we know, or adds a tab.
 // the sign-in box: a name and a password, checked by the engine. The page keeps only the session it gets back, for this tab.
@@ -597,11 +638,11 @@ async function boot() {
     $('#hub').onchange = e => { S.hub = e.target.value; styleZones(); };
     $('#l-rail').onchange = toggleRail; $('#l-bus').onchange = toggleBus; $('#l-stops').onchange = toggleStops; $('#l-slums').onchange = toggleSlums;
     $('#l-pop').onchange = () => toggleRaster('pop', 'l-pop'); $('#l-bph').onchange = () => toggleRaster('bph', 'l-bph'); $('#l-base').onchange = toggleBase;
-    $('#l-live').onchange = () => { if ($('#l-live').checked) (LV.buses ? Promise.resolve() : fetchBuses()).then(() => { drawLiveBuses(); liveBuses(); }).catch(e => note('Live buses unavailable: ' + e.message)); else { L_.live.remove(); hits.live = []; } };
+    $('#l-live').onchange = () => { drawLiveBuses(); busTick(); };             // what is held is drawn at once, then the feed is asked
     $('#l-aq').onchange = () => { if ($('#l-aq').checked) { note('Loading CPCB monitors.'); (LV.air ? Promise.resolve(LV.air) : fetchCPCB()).then(a => { LV.air = a; note(''); drawAQ(); }).catch(e => note('Air monitors unavailable: ' + e.message)); } else { L_.aq.remove(); hits.aq = []; } };
     setTimeout(() => map.invalidateSize(), 60);
   }
-  detectMode();
+  detectMode().then(() => { if ($('#l-live').checked && S.tab !== 'live') busTick(); });          // a box the browser kept ticked over a reload: the layer is on
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (map) styleZones(); PAGES.models(); window.Decide.repaint(); });
 }
 boot();
