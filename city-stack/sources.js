@@ -3,12 +3,17 @@
 window.DOMAINS = ["Mobility", "People", "Land and buildings", "Environment", "Hazards", "Earth observation"];
 window.SOURCES = [
   {"d": "Mobility", "n": "Bus timetables (open feed)"},
-  {"d": "Mobility", "n": "Suburban rail timetables (open feed)"},
+  {"d": "Mobility", "n": "Mumbai suburban rail timetable (GTFS)", "h": "TracksideTransport, from the railways' public time tables, republished by India_GTFS", "lic": "Open Database License (ODbL) 1.0"},
+  {"d": "Mobility", "n": "Mumbai and Navi Mumbai metro timetable (GTFS)", "h": "The operators' timetables and waits, collected by metro.reclaim.city, republished by India_GTFS", "lic": "Open Database License (ODbL) 1.0"},
+  {"d": "Mobility", "n": "List of Navi Mumbai's bus routes", "h": "Wikipedia contributors", "lic": "CC BY-SA 4.0"},
   {"d": "Mobility", "n": "What the agencies have announced, from press reports and tender papers"},
   {"d": "Land and buildings", "n": "BMC administrative ward boundaries", "h": "DataMeet Municipal Spatial Data", "lic": "CC BY-SA 2.5 IN"},
   {"d": "Land and buildings", "n": "BMC electoral ward boundaries, 2017", "h": "DataMeet Municipal Spatial Data", "lic": "CC BY-SA 2.5 IN"},
+  {"d": "Land and buildings", "n": "Navi Mumbai electoral ward boundaries, 2015", "h": "DataMeet Municipal Spatial Data", "lic": "CC BY-SA 2.5 IN"},
+  {"d": "Land and buildings", "n": "Town and village outlines of Thane, Panvel and Uran", "h": "DataMeet Indian Village Boundaries", "lic": "Open Database License (ODbL) 1.0"},
   {"d": "Land and buildings", "n": "Slum cluster footprints", "h": "Slum Rehabilitation Authority map, digitised by DataMeet", "lic": "CC BY-SA 2.5 IN"},
   {"d": "People", "n": "Census 2011 ward tables", "h": "MCGM Public Health Department", "lic": "Government publication"},
+  {"d": "Mobility", "n": "Published counts of traffic and riders, and running times of lines"},
   {"d": "Mobility", "n": "Metro station positions", "h": "OpenStreetMap contributors", "lic": "ODbL"},
   {"d": "Mobility", "n": "Live bus positions (open feed)", "id": "rt_vp", "url": "https://maps.reclaim.city/mumbai/rt/vehicle_positions.json"},
   {"d": "Mobility", "n": "Live bus delays (open feed)", "id": "rt_tu", "url": "https://maps.reclaim.city/mumbai/rt/trip_updates.json"},
@@ -20,6 +25,8 @@ window.SOURCES = [
   {"d": "Hazards", "n": "Earthquake catalogue", "h": "US Geological Survey", "lic": "Public domain", "id": "usgs", "url": "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=19.07&longitude=72.87&maxradiuskm=600&minmagnitude=3&limit=20&orderby=time"},
   {"d": "Land and buildings", "n": "Street basemap tiles", "h": "OpenStreetMap", "lic": "ODbL"},
   {"d": "Environment", "n": "CPCB real-time air quality monitors", "h": "Central Pollution Control Board, via data.gov.in", "lic": "Government Open Data Licence India"},
+  {"d": "People", "n": "Census 2011 totals of Thane, Navi Mumbai, Panvel and Uran", "h": "Office of the Registrar General", "lic": "Government publication"},
+  {"d": "People", "n": "WorldPop gridded population, 2020", "h": "University of Southampton", "lic": "CC BY 4.0"},
   {"d": "Earth observation", "n": "ESA WorldCover land cover", "h": "European Space Agency", "lic": "CC BY 4.0"},
   {"d": "Earth observation", "n": "Sentinel-2 imagery catalogue", "h": "Copernicus, through the Earth Search catalogue on AWS", "lic": "Free and open"},
   {"d": "Hazards", "n": "Copernicus elevation model, 30 m", "h": "European Space Agency, hosted as open data on Amazon S3", "lic": "Free and open"},
@@ -36,4 +43,4 @@ window.SOURCES = [
   {"d": "Mobility", "n": "Driving distances on the open road map"},
   {"d": "Mobility", "n": "Road travel times with traffic", "h": "Google Maps"}
 ];
-window.SOURCES_MORE = 48;
+window.SOURCES_MORE = 47;

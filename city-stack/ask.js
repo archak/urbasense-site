@@ -27,14 +27,19 @@ const month = q => { const g = q.match(/(?:\b(jan|feb|mar|apr|may|jun|jul|aug|se
 // The road projects, the wider roads and the planned lines a question names, by the words of their own names; every road
 // project where it speaks of them all. The list comes with the city's data, so no project is named here.
 const DULL = /^(the|and|of|to|a|new|road|roads|link|sea|tunnel|tunnels|bridge|flyover|connector|cable|stayed|phase|extension|express|highway|marg|junction|line|metro|rail|\d)$/;
+// an authority whose plans the question asks for as a whole
+const whose = q => { const X = window.Whole && window.Whole.data, words = q.split(/[^a-z0-9]+/); return X && /\b(plans?|plann\w*|programmes?|everything|proposals?)\b/.test(q) ? (X.programmes || []).find(p => { const a = p.agency.toLowerCase(); return words.includes(a) || words.includes(a + 's'); }) : undefined; };
 function named(q) {
-  const X = window.Whole && window.Whole.data, W = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), said = new Set(W(q)), out = { roads: [], widen: [], lines: [] }, say = []; if (!X) return null;
+  const X = window.Whole && window.Whole.data, W = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), said = new Set(W(q)), out = { roads: [], widen: [], lines: [], plans: [] }, say = []; if (!X) return null;
+  const by = whose(q); if (by) { const c = window.Whole.plansOf(by.agency); return [{ roads: c.roads, widen: c.widen, lines: c.lines, plans: c.plans || [] }, `everything ${by.agency} plans`]; }
   const own = s => W(s).filter(w => !DULL.test(w)), has = list => list.length > 0 && list.every(w => said.has(w)), hit = r => has(own(r.name).length > 1 ? own(r.name) : W(r.name)) || has(own(r.id));
   for (const kind of ['roads', 'widen']) { const got = X[kind].filter(r => r.case && hit(r)), full = r => (has(W(r.name)) ? W(r.name).length : 0);
     // of two projects with one name between them, the one whose whole name was said, and the longer of those
     for (const r of got) if (!got.some(o => o !== r && own(o.name).join() === own(r.name).join() && (full(o) > full(r) || (full(o) === full(r) && got.indexOf(o) < got.indexOf(r))))) { out[kind].push(r.id); say.push((kind === 'widen' ? 'one more lane each way on ' : 'the ') + r.name); } }
+  for (const r of (X.plans || []).filter(r => r.case && (hit(r) || has(W(r.id))))) { out.plans.push(r.id); say.push(r.name); }
   for (const m of q.matchAll(/\b(?:line|metro)\s*(\d{1,2}\s?[ab]?)\b/g)) { const n = m[1].replace(/\s/g, ''), r = X.transit.find(t => t.case && W(t.name).slice(0, 3).join(' ') === 'metro line ' + n); if (r && !out.lines.includes(r.id)) { out.lines.push(r.id); say.push(r.name); } }
-  if (!say.length && /\b(all|every|each)\b.{0,24}\b(roads?|tunnels?|bridges?)\b|\broad projects\b/.test(q)) { out.roads = X.roads.filter(r => r.case).map(r => r.id); say.push('every road project'); }
+  if (!say.length && (X.plans || []).some(r => r.case) && /\b(all|every|each)\b.{0,24}\b(developments?|new towns?|townships?)\b/.test(q)) { out.plans = X.plans.filter(r => r.case).map(r => r.id); say.push('every large development'); }
+  if (!say.length && /\b(all|every|each)\b.{0,24}\b(roads?|tunnels?|bridges?|projects)\b|\broad projects\b|\b(impact|effects?)\b.{0,24}\bprojects\b/.test(q)) { out.roads = X.roads.filter(r => r.case).map(r => r.id); say.push('every road project'); }
   return say.length ? [out, say.join(' and ')] : null;
 }
 
@@ -50,6 +55,8 @@ const RULES = [
   { to: 'plan', words: [[/\b(add|adding|more|extra|additional|increase)\b.{0,24}\bbus(es)?\b/, 4], [/\b(bus )?fleet\b/, 3], [/\bwhat if\b/, 2], [/\b(test|try|compare) (a |the |my )?plans?\b/, 4], [/\bopen(ing|s)? (a |the |another )?(new |planned )?(metro )?lines?\b/, 3],
       [/\b(speed(ing)? up|faster) (the )?bus(es)?\b/, 4], [/\b(bus lanes?|bus priority)\b/, 2], [/\b(under construction|committed lines?)\b/, 2],
       [/\b(what (would|will|does|do|if|happens)|how (much )?(would|will|does)|effect|impact|difference|benefit)\b.{0,60}\b(tunnels?|flyovers?|bridges?|sea ?links?|coastal road|link roads?|connectors?|freeway|road projects?|metro line \d+\w?)\b/, 5],
+      [/\b(impact|effects?|difference)\b.{0,40}\bprojects?\b|\bprojects?\b.{0,40}\b(impact|affect\w*)\b/, 5], [/\b(busier|lighter|more traffic|less traffic|divert\w*|diversions?)\b/, 4],
+      [/\b(new towns?|townships?|development plans?|large developments?)\b/, 3], [{ test: q => !!whose(q) }, 6], [{ test: q => { const n = named(q); return !!n && n[0].plans.length > 0; } }, 4],
       [/\b(widen(ed|ing)?|one more lane|(an )?(extra|another|additional) lane|more lanes)\b/, 4]],
     set(q) { const h = hub(q), n = named(q), o = {}, say = []; if (n) { o.on = n[0]; say.push(n[1]); } if (h) { o.hub = h[0]; say.push(`trips to ${h[2]}`); } return [o, say.join(', for ')]; } },
   { to: 'rank', words: [[/\b(which|what) (metro )?(line|corridor)\b/, 3], [/\b(rank(ing|ed)?|priorit\w+|sequence|phasing)\b/, 2], [/\b(open|build|fund|finish|complete)(ed)? first\b/, 3], [/\b(planned|proposed|new) (metro )?lines\b/, 2], [/\bfirst\b/, 1]],
@@ -58,6 +65,8 @@ const RULES = [
   { to: 'gaps', words: [[/\b(under[- ]?served|gaps?|poor(ly)? (served|service)|thin service|no service|neglect\w+|left out|least served|worst served|badly served)\b/, 3], [/\bneeds? (more |better )?(service|buses|transit|public transport)\b/, 3], [/\bwhich (areas?|wards?|parts?|localit\w+)\b/, 1], [/\bpriority (list|areas?)\b/, 2]], set: () => [{}, ''] },
   { to: 'metro', words: [[/\bwith(out)? (the )?metro\b/, 3], [/\b(so far|delivered|achiev\w+|benefit(s|ed)?|impact|difference|worth it|what has)\b/, 2], [/\bmetro\b/, 1], [/मेट्रो/, 2]],
     set(q) { const h = hub(q); return h ? [{ hub: h[0] }, `trips to ${h[2]}`] : [{}, '']; } },
+  { to: 'riders', words: [[/\b(riders?|ridership|passengers?|boardings?|footfall|commuters?)\b/, 4], [/\bbusiest (train |metro |rail |railway )?(lines?|stations?|stretch(es)?)\b/, 4], [/\bhow many (people )?(ride|use|take|board|travel (by|on))\b/, 3], [/\b(crowd(ed|ing)?|overcrowd\w*|packed)\b/, 3],
+      [/\b(metro|trains?|rail(way)?|lines?|bus(es)?|stations?)\b/, 1], [/प्रवासी|यात्री/, 3]], set: () => [{}, ''] },
   { to: 'buses', words: [[/\bbus(es)?\b/, 2], [/\b(bus speeds?|slow(est|er)? (bus(es)?|routes?)|bunch\w+|late bus(es)?|bus delays?)\b/, 3], [/\b(routes?|slow(est|er)?|speeds?)\b/, 1], [/बस/, 2]], set: () => [{}, ''] },
   { to: 'roads', words: [[/\b(cars?|driv(e|ing)|by road|taxi|cab)\b/, 2], [/\b(congest\w*|traffic jams?|jam(s|med)?|traffic)\b/, 2], [/\b(car|road|driving) (or|vs\.?|versus|against) (public transport|transit|train|metro|bus|rail)\b/, 4],
       [/\b(by|or) (train|rail|public transport|transit)\b/, 1], [/\b(faster|quicker|travel times?|how long)\b/, 1]],
@@ -67,7 +76,7 @@ const RULES = [
       [/\b(open|opens|opening|ready|finish\w*|complet\w+)\b.{0,32}\b(20[23]\d|this year|next year)\b/, 4], [/\b(new roads?|being built|under construction)\b/, 2], [/पूल|पुल|बोगदा|सुरंग|प्रकल्प|परियोजना/, 3]],
     set(q) { const m = month(q); return m == null ? [{ set: 'all' }, ''] : [{ set: 'all', at: m }, 'the end of ' + MONTHS[m % 12] + ' ' + Math.floor(m / 12)]; } },
   { to: 'demand', words: [[/\b(fares?|ticket prices?|fuel (price|cost)s?|petrol|diesel|parking (charge|fee|price|rate)s?|congestion (charge|pricing)|mode shares?|modal (share|split|shift)|travel demand|ridership|emissions?|co2|carbon)\b/, 3],
-      [/\b(how many (people|trips|cars)|shift (to|from)|switch (to|from))\b/, 2], [/\bparking\b/, 3], [/\b(fuel|cng|fares?)\b/, 2],
+      [/\b(how many (people|trips|cars)|shift (to|from)|switch (to|from))\b/, 2], [/\b(reach|access to|within reach of)\b.{0,12}\b(jobs?|work)\b/, 3], [/\bparking\b/, 3], [/\b(fuel|cng|fares?)\b/, 2],
       [/\b(charg(e|es|ed|ing)|pric(e|es|ed|ing)|fees?|tax(es|ed)?|levy|toll(s|ed)?|cost(s|lier)?)\b/, 1]], set: () => [{}, ''] },
   { to: 'live', page: 'Live feeds', words: [[/\b(air quality|aqi|pm ?2\.?5|pm ?10|pollution|smog|weather|temperature|humidity|earthquakes?|live (bus(es)?|feeds?)|sea level|waves?)\b/, 3], [/\b(right now|at the moment|today)\b/, 1]], set: () => [{}, ''] },
   { to: 'vehicles', page: 'Vehicles and road safety', words: [[/\b(vehicle registrations?|registered vehicles|how many (cars|vehicles|two[- ]wheelers)|vehicle (growth|numbers?)|two[- ]wheelers?|highway gateways?)\b/, 3]], set: () => [{}, ''] },

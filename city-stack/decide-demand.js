@@ -41,19 +41,23 @@ Decide.register({
       <p class="hint">Vehicles an hour in the morning peak, counted in car units: a two-wheeler counts as less than a car and a bus as more. A change smaller than about ${nfi(C.noise_pcu || 0)} an hour is within the model's noise.</p>` : '';
     const ownBus = s => s.buses || ((s.emissions || {}).day || {}).buses, busMore = ownBus(C) && ownBus(base) ? ownBus(C).co2_t_on_gas - ownBus(base).co2_t_on_gas : 0;
     const co2 = C.co2_t_day != null && v.co2_t_day != null ? `<p class="hint">Carbon dioxide from cars, two-wheelers, auto-rickshaws and taxis: ${nfi(Math.round(C.co2_t_day))} tonnes a day, ${sg(v.co2_t_day, 0)} tonnes (${sg(v.co2_pct || 0)}%) on today.${busMore >= 1 ? ` The added buses themselves would give off about ${nfi(Math.round(busMore))} tonnes a day if they ran on gas, and nothing on the road if electric.` : ''}</p>` : '';
+    const T = D.parts && D.parts.length > 1 ? D.parts : null, Q = D.reach, tr = c => `<tr>${c.map((x, i) => `<td${i ? ' class="r"' : ''}>${x}</td>`).join('')}</tr>`, tab = (h, r) => `<div class="tblwrap"><table class="tbl"><thead><tr>${h.map((x, i) => `<th${i ? ' class="r"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>${r.join('')}</tbody></table></div>`;
+    const some = v => (v >= 100 ? people(v) : 'almost nobody'), WAYS = [['pt', 'By public transport'], ['tw', 'By two-wheeler'], ['car', 'By car']];
+    const today = (Q ? `<h4>Who can reach jobs today</h4><p class="hint">Residents with one job in ten of the area's, about ${people(Q.many)}, within ${Q.within_min} minutes from door to door in the morning peak.</p>${tab(['Part of the area'].concat(WAYS.map(w => w[1])), [Q.all].concat(Q.parts.length > 1 ? Q.parts : []).map((e, i) => tr([`<b>${esc(i ? e.name : 'All')}</b><small>${people(e.residents)} people</small>`].concat(WAYS.map(w => some(e[w[0]][0]))))))}<p class="hint">A whole zone counts as soon as its middle is within the time, so read these as about.</p>` : '') +
+      (T ? `<details class="fold"><summary>How people travel today in each part of the area</summary>${tab(['Part of the area', 'Trips a day'].concat(D.modes.map(m => esc(m.name))), T.map(p => tr([`<b>${esc(p.name)}</b>`, people(p.trips)].concat(D.modes.map(m => sh(p.mode_share[m.id] || 0))))))}<p class="hint">The model is set to published figures for ${esc(T[0].name)}. The other rows are what it works out from the same habits. <a href="#checks">See the checks</a>.</p></details>` : '');
     const lim = (D.limits || []).length ? `<details class="fold"><summary>What the model leaves out</summary><ul class="pts">${D.limits.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
     const grade = k.gradeOf(D), why = D.reliability.why + (more.why || '');
-    const basisText = `Trips that residents make on a working day across the city's ${D.zones.id.length} electoral wards, on foot, by two-wheeler, car, auto-rickshaw or taxi, and by public transport, worked out for today and for each change. Population from the 2011 Census, public transport times from today's timetables, main roads from OpenStreetMap.`;
+    const basisText = `Trips that residents make on a working day between the ${D.zones.id.length} zones of ${CS.area.name}, on foot, by two-wheeler, car, auto-rickshaw or taxi, and by public transport, worked out for today and for each change. Population from the 2011 Census, public transport times from today's timetables, main roads from OpenStreetMap.`;
     const note = { title: 'Travel demand: ' + C.name, finding: k.plain(f), rows: kp.map(x => [k.plain(x[0]), k.plain(x[1])]),
       table: [['Mode', 'Today', 'With the change', 'Change'], rows.map(r => [r.name, people(r.a), people(r.b), n(r.d)])],
       rel: k.REL[grade][0] + '. ' + why, basis: more.basis || basisText, limits: (D.limits || []).join(' ') };
-    k.out(k.finding(f) + k.tiles(kp) + modes + roads + co2 + k.basis(D.prov) + lim + (more.html || '') + k.checks(D.checks, 'Checks on this model') + k.rel(grade, why) + k.actions(), k.plain(f), note);
+    k.out(k.finding(f) + k.tiles(kp) + modes + roads + co2 + today + k.basis(D.prov) + lim + (more.html || '') + k.checks(D.checks, 'Checks on this model') + k.rel(grade, why) + k.actions(), k.plain(f), note);
     k.lead(D);
     const at = new Map(D.zones.id.map((id, j) => [String(id), j]));
-    const dz = i => { const j = at.get(String(k.Z[i].id)); return j == null ? 0 : 100 * (C.zones.pt_share[j] - base.zones.pt_share[j]); };
+    const dz = i => { const j = at.get(String(k.Z[i].id)); return j == null ? null : 100 * (C.zones.pt_share[j] - base.zones.pt_share[j]); };
     k.paint({ title: 'Change in public transport\'s share of trips, points', breaks: [-2, -0.5, 0.5, 2, 5],
       labels: ['Falls 2 or more', 'Falls 0.5 to 2', 'Within 0.5 either way', 'Rises 0.5 to 2', 'Rises 2 to 5', 'Rises 5 or more'],
       cols: ['#93400a', '#f5a55b', '#e9edf2', '#bcd9f6', '#6aa8ee', '#1f5fb8'], val: dz,
-      tip: (i, z) => { const j = at.get(String(z.id)); return `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(k.wardName(z.ward))}<br>` + (j == null ? 'Not in the travel model' : `Public transport: ${sh(base.zones.pt_share[j])} of trips today, ${sh(C.zones.pt_share[j])} with the change`); } });
+      tip: (i, z) => { const j = at.get(String(z.id)); return CS.area.tip(z) + (j == null ? 'Not in the travel model' : `Public transport: ${sh(base.zones.pt_share[j])} of trips today, ${sh(C.zones.pt_share[j])} with the change`); } });
   }
 });

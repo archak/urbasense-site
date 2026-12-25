@@ -5,10 +5,10 @@ window.Decide = (() => {
 'use strict';
 const { $, $$, esc, nfi, pct, people, hav, icon } = CS;
 let H, D, S, ANS, Z, pop, tot, map, baseL, canvas, deco, marks, tip, lineLayer, openLayer, xlayer, xsvg, zones = [], hover = null, P = [], grid = null, fitted = false, cache = {}, RUN = 0, zonesShown = true, viewKey = 'city', lastFit = null;
-const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', mine: 'BKC', roads: new Set(), widen: new Set(), keep: [], view: null, part: 'roads', open: null, custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null, x: {} };
-const SEQ = ['#cfe3fb', '#8dbdf2', '#3f8fe8', '#1c62bd', '#0d3a78'], NEED = ['#f3f1ec', '#fbd9b5', '#f5a55b', '#d9691a', '#93400a'], GRADE = { A: '#0d6b3a', B: '#4c9a52', C: '#c9a227', D: '#d9691a', E: '#b3261e' }, NONE = '#e4e7ea', GAIN = '#12a06a';
+const ST = { task: 'plan', on: new Set(), fleet: 0, speed: 0, hub: 'BKC', mine: 'BKC', roads: new Set(), widen: new Set(), grow: new Set(), keep: [], view: null, part: 'roads', open: null, custom: { stations: [], kmh: 33, head: 5 }, drawing: false, sel: null, rankBy: 'reach', rankSel: null, note: null, R: null, x: {} };
+const SEQ = ['#cfe3fb', '#8dbdf2', '#3f8fe8', '#1c62bd', '#0d3a78'], NEED = ['#f3f1ec', '#fbd9b5', '#f5a55b', '#d9691a', '#93400a'], GRADE = { A: '#0d6b3a', B: '#4c9a52', C: '#c9a227', D: '#d9691a', E: '#b3261e' }, NONE = '#e4e7ea', VOID = '#9aa3ad', GAIN = '#12a06a';
 const TASKS = [
-  ['plan', 'Test a plan', 'Test a plan before it is built', 'Switch on a metro line, a tunnel, a bridge or more buses, and read the whole effect on one sheet.'],
+  ['plan', 'Test a plan', 'Test a plan before it is built', 'Switch on a metro line, a tunnel, a bridge, more buses or a large development, and read the whole effect on one sheet.'],
   ['rank', 'Rank the lines', 'Which line should open first?', 'The planned metro lines, ranked by what each does for residents.'],
   ['site', 'Check a site', 'Is this site well connected?', 'Tap any place for a graded report, today and after committed lines open.'],
   ['gaps', 'Find the gaps', 'Which areas are underserved?', 'Where many people live but service is thin, as a priority list.'],
@@ -28,7 +28,7 @@ const EXT = {};
 function extend(id, x) { EXT[id] = Object.assign(EXT[id] || {}, x); }
 // A question typed on Home lands on a screen with its settings. settingsFor() merges settings into what a screen reads from
 // its state; asked() keeps what was typed, to show above the answer until the reader moves to another question.
-function settingsFor(id, o) { const t = taskOf(id); if (!t || !o) return; if (BUILTIN.includes(t)) { if (o.hub && S && S.hubs.some(h => h.id === o.hub)) ST.hub = ST.mine = o.hub; if (id === 'plan' && o.on && S) { take({ ...o.on, bus: S.combos[0] }); ST.part = o.on.lines.length ? 'transit' : 'roads'; ST.open = o.on.lines.length ? 'lines' : o.on.roads.length ? 'roads' : 'widen'; } } else ST.x[id] = Object.assign(ST.x[id] || {}, o); }
+function settingsFor(id, o) { const t = taskOf(id); if (!t || !o) return; if (BUILTIN.includes(t)) { if (o.hub && S && S.hubs.some(h => h.id === o.hub)) ST.hub = ST.mine = o.hub; if (id === 'plan' && o.on && S) { take({ ...o.on, bus: S.combos[0] }); const w = o.on.lines.length ? 'lines' : o.on.roads.length ? 'roads' : (o.on.plans || []).length ? 'grow' : 'widen'; ST.part = { lines: 'transit', grow: 'plans' }[w] || 'roads'; ST.open = w; } } else ST.x[id] = Object.assign(ST.x[id] || {}, o); }
 // the answer is in the side panel, so asking for one opens a panel that was folded away
 const unfold = () => { if (CS.side.dec.folded) CS.side.dec.open(true); };
 function asked(a) { ST.asked = a || null; ST.fresh = true; if (a) unfold(); }
@@ -46,16 +46,17 @@ function pickHub(id, list, cur, cb) {
 // the three built-in screens share one choice. ST.mine is the reader's own, kept when a ready-made plan sets another
 const pickTo = then => pickHub('dc-hub', S.hubs, ST.hub, v => { ST.hub = ST.mine = v; if (then) then(); render(); });
 const lineKm = l => ANS.rank.km[l.id];
-const wardName = id => ((D.wards.wards.find(x => x.id === id) || {}).name || '').split(',')[0];
+const wardName = id => ((D.wards.wards.find(x => x.id === id) || {}).name || '').split(',')[0], partName = id => CS.area.part(id), wide = () => CS.area.towns.length > 0, Wards = () => (wide() ? 'Wards and towns' : 'Wards');
 const mins = v => nfi(v) + ' min', cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ---------------------------------------------------------------- the answers: worked out in the engine for every choice these screens offer
 const u8s = {}, bytes = b => u8s[b] || (u8s[b] = dec8(b));
 const maskOf = lines => lines.reduce((m, l) => { const i = ANS.planned.indexOf(l.id); return i < 0 ? m : m | 1 << i; }, 0);
-// the set of answers that holds these lines: most are worked out in every mix, and a few only alone and with every other line
-function setOf(lines) { const few = ANS.alone || [], n = lines.filter(l => few.includes(l.id)).length; return !n ? String(maskOf(lines)) : lines.length === 1 ? lines[0].id : lines.length === ANS.planned.length + few.length ? 'all' : null; }
+// the set of answers that holds these lines: most are worked out in every mix, and a few only alone, with the others of the
+// same authority, and with every other line
+function setOf(lines) { const few = ANS.alone || [], n = lines.filter(l => few.includes(l.id)).length, mix = lines.map(l => l.id).sort().join('_'); return !n ? String(maskOf(lines)) : lines.length === 1 ? lines[0].id : lines.length === ANS.planned.length + few.length ? 'all' : (ANS.mixes || []).includes(mix) ? mix : null; }
 const parts = {}, part = m => parts[m] || (parts[m] = CS.pub('plan/' + m).catch(e => { delete parts[m]; throw e; }));
-const tops = w => w.map(x => ({ id: x[0], name: wardName(x[0]), saved: x[1] }));
+const tops = w => w.map(x => ({ id: x[0], name: partName(x[0]), saved: x[1] }));
 // one set of lines with one bus fleet: the trip to a destination and reach across the city, today against the change
 function answer(C, hub) {
   const b = ANS.base.h[hub], h = C.h[hub], z = bytes(h.z), t = bytes(ANS.today[hub]);
@@ -85,26 +86,27 @@ function out(html, strip, note) { const f = FIND; FIND = ''; $('#dc-find').inner
 const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/→/g, ' to ').replace(/\s+/g, ' ').trim(); };
 
 // ---------------------------------------------------------------- 1. test a plan
-const PRESETS = [['today', 'Today'], ['metro', 'Finish the lines under construction'], ['fleet', 'BEST reaches 10,000 buses'], ['lanes', 'Bus lanes citywide'], ['air', 'Airport to airport metro'], ['roads', 'Every road project'], ['all', 'All of it']];
+const PRESETS = [['today', 'Today'], ['metro', 'Finish the lines under construction'], ['fleet', 'BEST reaches 10,000 buses'], ['lanes', 'Bus lanes citywide'], ['air', 'Airport to airport metro'], ['roads', 'Every road project'], ['grow', 'Every large development'], ['grown', 'Those with every line and road'], ['all', 'All of it']];
 // the road projects that can be switched on: the ones that have been worked out
-const switchable = () => (Whole.data ? Whole.data.roads.filter(r => r.case).map(r => r.id) : []);
-// what each of them sets: the lines opened, the bus fleet, the bus speed, the road projects and, for the airport, where trips are measured to
-const plans = () => ({ today: [[], 0, 0], metro: [building().map(l => l.id), 0, 0], fleet: [[], 2, 0], lanes: [[], 0, 2], air: [['P8'], 0, 0, [], 'NMIA'], roads: [[], 0, 0, switchable()], all: [planned().map(l => l.id), 2, 2, switchable()] });
+const switchable = () => (Whole.data ? Whole.data.roads.filter(r => r.case).map(r => r.id) : []), growable = () => (Whole.data ? (Whole.data.plans || []).filter(r => r.case).map(r => r.id) : []);
+// what each of them sets: the lines opened, the bus fleet, the bus speed, the road projects, for the airport where trips are measured to, and the large developments
+const plans = () => ({ today: [[], 0, 0], metro: [building().map(l => l.id), 0, 0], fleet: [[], 2, 0], lanes: [[], 0, 2], air: [['P8'], 0, 0, [], 'NMIA'], roads: [[], 0, 0, switchable()], grow: [[], 0, 0, [], null, growable()], grown: [planned().map(l => l.id), 0, 0, switchable(), null, growable()], all: [planned().map(l => l.id), 2, 2, switchable(), null, growable()] });
 function preset(p) {
-  const [on, fleet, speed, roads, hub] = plans()[p]; ST.on = new Set(on); ST.fleet = fleet; ST.speed = speed; ST.roads = new Set(roads); ST.widen = new Set();
+  const [on, fleet, speed, roads, hub, grow] = plans()[p]; ST.on = new Set(on); ST.fleet = fleet; ST.speed = speed; ST.roads = new Set(roads); ST.widen = new Set(); ST.grow = new Set(grow);
   if (p !== 'all') { ST.custom.stations = []; ST.drawing = false; ST.hub = hub || ST.mine; }
 }
 // which one is on now, so a plan that is already set can be seen to be set
 const only = (set, ids) => set.size === ids.length && ids.every(id => set.has(id));
-const isPreset = p => { const [on, fleet, speed, roads, hub] = plans()[p]; return !ST.custom.stations.length && ST.fleet === fleet && ST.speed === speed && only(ST.on, on) && only(ST.roads, roads || []) && !ST.widen.size && (!hub || ST.hub === hub); };
-const isToday = () => ST.fleet === 0 && ST.speed === 0 && !activeLines().length && !ST.roads.size && !ST.widen.size;
+const isPreset = p => { const [on, fleet, speed, roads, hub, grow] = plans()[p]; return !ST.custom.stations.length && ST.fleet === fleet && ST.speed === speed && only(ST.on, on) && only(ST.roads, roads || []) && only(ST.grow, grow || []) && !ST.widen.size && (!hub || ST.hub === hub); };
+const isToday = () => ST.fleet === 0 && ST.speed === 0 && !activeLines().length && !ST.roads.size && !ST.widen.size && !ST.grow.size;
 // what the switches of this screen and of Projects by date say, as one choice
-const inList = (kind, set) => (Whole.data ? Whole.data[kind].filter(r => set.has(r.id)).map(r => r.id) : [...set]);
-const choice = () => ({ lines: planned().filter(l => ST.on.has(l.id)).map(l => l.id), roads: inList('roads', ST.roads), widen: inList('widen', ST.widen), bus: S.combos[ST.fleet * 3 + ST.speed] });
+const inList = (kind, set) => (Whole.data ? (Whole.data[kind] || []).filter(r => set.has(r.id)).map(r => r.id) : [...set]);
+const choice = () => ({ lines: planned().filter(l => ST.on.has(l.id)).map(l => l.id), roads: inList('roads', ST.roads), widen: inList('widen', ST.widen), plans: inList('plans', ST.grow), bus: S.combos[ST.fleet * 3 + ST.speed] });
 // set the switches of one kind to what a worked-out case holds, or all of them to a choice that was kept
 function take(c, part) {
-  if (part !== 'transit') { ST.roads = new Set(c.roads); ST.widen = new Set(c.widen); }
-  if (part !== 'roads') { const b = c.bus || { f: c.fleet, v: c.kmh }, i = Math.max(0, S.combos.findIndex(x => x.f === b.f && x.v === b.v)); ST.on = new Set(c.lines); ST.fleet = Math.floor(i / 3); ST.speed = i % 3; ST.custom.stations = []; ST.drawing = false; }
+  const all = !part || part === 'both'; if (all || part === 'plans') ST.grow = new Set(c.plans || []);
+  if (all || part === 'roads') { ST.roads = new Set(c.roads); ST.widen = new Set(c.widen); }
+  if (all || part === 'transit') { const b = c.bus || { f: c.fleet, v: c.kmh }, i = Math.max(0, S.combos.findIndex(x => x.f === b.f && x.v === b.v)); ST.on = new Set(c.lines); ST.fleet = Math.floor(i / 3); ST.speed = i % 3; ST.custom.stations = []; ST.drawing = false; }
 }
 function planInputs() {
   const draw = !!(EXT.plan && EXT.plan.work), fl = [0, 1, 2].map(i => S.combos[i * 3].f), sp = [0, 1, 2].map(i => S.combos[i].v), tag = { building: 'Under construction', proposed: 'Proposed' }, n = ST.custom.stations.length, X = Whole.data, phone = matchMedia('(max-width:820px)').matches;
@@ -113,9 +115,10 @@ function planInputs() {
   const group = (id, title, on, body, of) => `<details class="fold sw-grp" name="dc-sw" data-g="${id}"${ST.open === id ? ' open' : ''}><summary>${title}${on ? `<span class="cnt">${on}</span>` : of ? `<span class="of">${of}</span>` : ''}</summary>${body}</details>`;
   const flip = (kind, id, on, color, name, small) => `<button class="sc-line" data-k="${kind}" data-l="${esc(id)}" aria-pressed="${on}"><i style="background:${color}"></i><span><b>${esc(name)}</b><small>${small}</small></span></button>`;
   const due = r => [cap(r.kind), { building: 'being built', planned: 'planned' }[r.status], r.opens ? 'due ' + Timeline.words(r.opens) : 'no date yet'].join(' · ');
-  const none = X ? X.roads.concat(X.transit).filter(r => !r.case) : [];
+  const none = X ? X.roads.concat(X.transit, X.plans || []).filter(r => !r.case) : [], grow = X ? (X.plans || []).filter(r => r.case) : [], who = X && !ST.custom.stations.length ? Whole.whose(choice(), S.combos[0]) : null, prog = X ? X.programmes || [] : [];
   $('#dc-in').innerHTML = `
-    <div class="fld"><div class="lbl">Start from a common question</div><div class="chips scroll" id="dc-pre">${PRESETS.filter(p => X || p[0] !== 'roads').map(p => `<button class="chip" data-p="${p[0]}" aria-pressed="${isPreset(p[0])}">${p[1]}</button>`).join('')}</div></div>
+    <div class="fld"><div class="lbl">Start from a common question</div><div class="chips scroll" id="dc-pre">${PRESETS.filter(p => (X || p[0] !== 'roads') && (grow.length || !p[0].startsWith('grow'))).map(p => `<button class="chip" data-p="${p[0]}" aria-pressed="${isPreset(p[0])}">${p[1]}</button>`).join('')}</div></div>
+    ${prog.length ? `<div class="fld"><div class="lbl">Or everything one authority plans</div><div class="chips" id="dc-who">${prog.map((p, i) => `<button class="chip" data-i="${i}" aria-pressed="${p === who}">${esc(p.agency)}</button>`).join('')}</div>${who && who.beside.length ? `<p class="hint">Not in it, because too little is published to work ${who.beside.length > 1 ? 'them' : 'it'} out: ${esc(Whole.list(who.beside))}.</p>` : ''}</div>` : ''}
     <div class="lbl sw-h">Or switch on what you want to test</div>
     ${group('lines', 'Metro and rail lines', ST.on.size ? ST.on.size + ' on' : '', `<div class="sc-lines">${planned().map(l => flip('lines', l.id, ST.on.has(l.id), l.color, l.short, `${esc(l.name.replace(/^[^,]+,\s*/, ''))} · ${tag[l.status]}`)).join('')}</div>`, planned().length + ' to choose from')}
     ${group('roads', 'Road projects', ST.roads.size ? ST.roads.size + ' on' : '', X ? `<div class="sc-lines">${X.roads.filter(r => r.case).map(r => flip('roads', r.id, ST.roads.has(r.id), Whole.INK, r.name, due(r))).join('')}</div>` : '<p class="hint"><b>Data not available.</b> The road projects of this city have not been worked out yet.</p>', X ? switchable().length + ' to choose from' : '')}
@@ -123,13 +126,15 @@ function planInputs() {
     ${group('bus', 'Buses', ST.fleet || ST.speed ? `${nfi(fl[ST.fleet])} at ${sp[ST.speed]} km/h` : '', `
     <div class="fld"><div class="lbl">BEST bus fleet</div><div class="seg" id="dc-fleet">${fl.map((f, i) => `<button data-i="${i}" aria-pressed="${ST.fleet === i}">${nfi(f)}<small>${['today', 'next target', 'long-term plan'][i]}</small></button>`).join('')}</div></div>
     <div class="fld"><div class="lbl">Average bus speed</div><div class="seg" id="dc-speed">${sp.map((v, i) => `<button data-i="${i}" aria-pressed="${ST.speed === i}">${v} km/h<small>${['today', 'some bus lanes', 'lanes citywide'][i]}</small></button>`).join('')}</div></div>`, 'Fleet and speed')}
+    ${grow.length ? group('grow', 'Large developments', ST.grow.size ? ST.grow.size + ' on' : '', `<div class="sc-lines">${grow.map(r => flip('grow', r.id, ST.grow.has(r.id), Whole.INK, r.name, `Would bring ${Whole.more(r)}`)).join('')}</div>`, grow.length + ' to choose from') : ''}
     ${none.length ? group('none', `Upcoming projects without a switch (${none.length})`, '', `<ul class="pts">${none.map(r => `<li><b>${esc(r.name)}:</b> ${esc(r.why_not)}.</li>`).join('')}</ul>`) : ''}
     ${draw ? `<div class="fld"><div class="lbl">A line of your own</div><div class="chips"><button class="btn${ST.drawing ? ' pri' : ''}" id="dc-draw">${icon('pen', 15)} ${ST.drawing ? 'Finish drawing' : n ? 'Add more stops' : 'Draw on the map'}</button>${n ? `<button class="btn" id="dc-undo">Undo</button><button class="btn" id="dc-wipe">Remove</button>` : ''}</div>
       <p class="hint">${ST.drawing ? 'Tap the map once for each station, in order. ' + n + ' placed.' : n ? n + ' stations on your line.' : 'Place stations by tapping the map and see who gains.'}</p>
       ${n || ST.drawing ? `<div class="two"><label class="f">Speed, ${ST.custom.kmh} km/h<input type="range" id="dc-kmh" min="15" max="60" step="1" value="${ST.custom.kmh}"></label><label class="f">A train every ${ST.custom.head} min<input type="range" id="dc-head" min="2" max="20" step="1" value="${ST.custom.head}"></label></div>` : ''}</div>` : ''}
     <div class="sw-go" id="dc-go" hidden></div>`;
   $$('#dc-pre .chip').forEach(c => c.onclick = () => { preset(c.dataset.p); render(); });
-  $$('#dc-in .sc-line').forEach(b => b.onclick = () => { const id = b.dataset.l, k = b.dataset.k, set = ST[k === 'lines' ? 'on' : k]; set.has(id) ? set.delete(id) : set.add(id); ST.part = k === 'lines' ? 'transit' : 'roads'; HOLD = { at: `.sc-line[data-k="${k}"][data-l="${id}"]`, y: b.getBoundingClientRect().top }; render(); });
+  $$('#dc-who .chip').forEach(c => c.onclick = () => { const p = prog[+c.dataset.i]; if (p === who) preset('today'); else take(Whole.plansOf(p.agency)); render(); });
+  $$('#dc-in .sc-line').forEach(b => b.onclick = () => { const id = b.dataset.l, k = b.dataset.k, set = ST[k === 'lines' ? 'on' : k]; set.has(id) ? set.delete(id) : set.add(id); ST.part = { lines: 'transit', grow: 'plans' }[k] || 'roads'; HOLD = { at: `.sc-line[data-k="${k}"][data-l="${id}"]`, y: b.getBoundingClientRect().top }; render(); });
   $$('#dc-fleet button').forEach(b => b.onclick = () => { ST.fleet = +b.dataset.i; ST.part = 'transit'; render(); }); $$('#dc-speed button').forEach(b => b.onclick = () => { ST.speed = +b.dataset.i; ST.part = 'transit'; render(); });
   pickTo(); $$('#dc-in .sw-grp').forEach(d => { d.ontoggle = () => { if (d.open) ST.open = d.dataset.g; else if (ST.open === d.dataset.g) ST.open = ''; }; });
   const dr = $('#dc-draw'); if (dr) dr.onclick = () => { ST.drawing = !ST.drawing; render(); if (ST.drawing) $('#dc-mapbox').scrollIntoView({ block: 'nearest' }); };
@@ -142,13 +147,15 @@ function clear(el, only) { const ph = getComputedStyle($('#dc-mapbox')).position
 // The switch that was just moved stays under the pointer, and keeps the keyboard's place, while the panel around it is drawn again
 let HOLD = null;
 function stay(last) { if (!HOLD) return; const e = $('#dc-in ' + HOLD.at), p = matchMedia('(max-width:820px)').matches ? $('#main') : $('#dc-panel'); if (e) { p.scrollTop += e.getBoundingClientRect().top - HOLD.y; e.focus({ preventScroll: true }); } if (last) HOLD = null; }
-// what is switched on, in words: all of it, or one kind only ('roads' or 'transit')
+// what is switched on, in words: all of it, or one kind only ('roads', 'transit' or 'plans')
 function describe(which) {
-  const p = [], L = which === 'roads' ? [] : activeLines().filter(l => l.id !== 'CUSTOM'), R = which === 'transit' ? [] : inList('roads', ST.roads), W = which === 'transit' ? [] : inList('widen', ST.widen), name = (kind, id) => (Whole.caseOf(kind, id) || {}).name || id;
+  const on = k => !which || which === k, whole = !which && Whole.data && !ST.custom.stations.length && Whole.whose(choice(), S.combos[0]); if (whole) return `everything ${whole.agency} plans`;
+  const p = [], L = on('transit') ? activeLines().filter(l => l.id !== 'CUSTOM') : [], R = on('roads') ? inList('roads', ST.roads) : [], W = on('roads') ? inList('widen', ST.widen) : [], G = on('plans') ? inList('plans', ST.grow) : [], name = (kind, id) => (Whole.caseOf(kind, id) || {}).name || id;
   if (L.length > 3) p.push(L.length === planned().length ? 'every planned metro and rail line' : L.length + ' new metro and rail lines'); else p.push(...L.map(l => l.short));
-  if (which !== 'roads') { if (ST.custom.stations.length >= 2) p.push('your drawn line'); if (ST.fleet) p.push('a BEST fleet of ' + nfi(S.combos[ST.fleet * 3].f)); if (ST.speed) p.push('buses at ' + S.combos[ST.speed].v + ' km/h'); }
+  if (on('transit')) { if (ST.custom.stations.length >= 2) p.push('your drawn line'); if (ST.fleet) p.push('a BEST fleet of ' + nfi(S.combos[ST.fleet * 3].f)); if (ST.speed) p.push('buses at ' + S.combos[ST.speed].v + ' km/h'); }
   if (R.length > 3) p.push(R.length === switchable().length ? 'every road project' : R.length + ' road projects'); else p.push(...R.map(i => name('roads', i)));
   if (W.length) p.push('one more lane each way on ' + Whole.list(W.map(i => name('widen', i))));
+  if (G.length > 1 && G.length === growable().length) p.push('every large development'); else p.push(...G.map(i => name('plans', i)));
   return Whole.list(p);
 }
 // how a choice does on every count: reach by public transport, and the worked-out case for each kind of change in it
@@ -159,11 +166,12 @@ async function judge(ch, lines, custom) {
   return { R, F, C };
 }
 // the plans kept side by side, on the figures of the sheet
-const KEEP = 3, stamp = ch => JSON.stringify([ch.lines.slice().sort(), ch.roads.slice().sort(), ch.widen.slice().sort(), ch.bus.f, ch.bus.v]);
+const KEEP = 3, stamp = ch => JSON.stringify([ch.lines.slice().sort(), ch.roads.slice().sort(), ch.widen.slice().sort(), ch.plans.slice().sort(), ch.bus.f, ch.bus.v]);
 async function compared(now) {
   const L = ch => planned().filter(l => ch.lines.includes(l.id)), all = ST.keep.concat(ST.keep.some(q => stamp(q.ch) === stamp(now)) || isToday() ? [] : [{ ch: now, name: cap(describe()), now: true }]), J = await Promise.all(all.map(q => judge(q.ch, L(q.ch), false))), hub = esc(hubName()), T = Whole.data && Whole.data.today;
-  const of = f => J.map(j => { const v = Object.entries(j.C).map(([p, c]) => [p, f(c)]).filter(x => x[1] != null); return !v.length ? '<span class="muted">not worked out</span>' : v.length === 1 ? v[0][1] : v.map(x => `<small>${{ roads: 'Roads', transit: 'Lines and buses' }[x[0]]}</small>${x[1]}`).join(''); }), reach = f => J.map(j => (j.R ? f(j.R) : '<span class="muted">not worked out</span>'));
+  const of = f => J.map(j => { const v = Object.entries(j.C).map(([p, c]) => [p, f(c)]).filter(x => x[1] != null); return !v.length ? '<span class="muted">not worked out</span>' : v.length === 1 ? v[0][1] : v.map(x => `<small>${{ roads: 'Roads', transit: 'Lines and buses', plans: 'Developments' }[x[0]]}</small>${x[1]}`).join(''); }), reach = f => J.map(j => (j.R ? f(j.R) : '<span class="muted">not worked out</span>'));
   const rows = [[`Residents within 45 minutes of ${hub} by public transport`, reach(r => people(r.in45_1))], [`Average trip there by public transport`, reach(r => mins(r.hubT1))], [`Average peak drive there`, of(c => (c.drive[ST.hub] ? Whole.min1(c.drive[ST.hub].car[1]) : null))],
+    ...(J.some(j => Object.values(j.C).some(c => c.reach)) ? [['pt', 'public transport'], ['car', 'car']].map(([w, n]) => [`Residents with one job in ten within reach by ${n}`, of(c => (c.reach ? Whole.change(c.reach.all[w][0][1] - c.reach.all[w][0][0]) : null))]) : []),
     ['Residents whose drive to a job centre gets 10 minutes shorter', of(c => people(c.any.car))], ['Public transport trips a day', of(c => Whole.change(c.trips.pt - T.trips.pt))], ['Hours saved in the morning peak hour, door to door', of(c => Whole.hrs(c.gains.all.minutes_peak / 60))], ['Carbon dioxide a day from cars, two-wheelers, autos and taxis', of(c => (Math.abs(c.co2_t - T.co2_t) < 0.5 ? 'no change' : (c.co2_t < T.co2_t ? '−' : '+') + nfi(Math.abs(c.co2_t - T.co2_t)) + ' t'))]];
   if (J.some(j => Object.values(j.C).some(c => Whole.busMore(c)))) rows.push(['Carbon dioxide a day from the buses themselves, if all ran on gas', of(c => { const b = Whole.busMore(c); return b ? (b.t < 0 ? '−' : '+') + nfi(Math.abs(b.t)) + ' t' : 'no change'; })]);
   return `<h4>Side by side</h4><div class="tblwrap"><table class="tbl cmp" id="dc-cmp"><thead><tr><th></th>${all.map((q, i) => `<th class="r">${esc(q.name)}${q.now ? '<small>this plan</small>' : `<button data-i="${i}" aria-label="Stop comparing ${esc(q.name)}">${icon('x', 13)}</button>`}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><td>${r[0]}</td>${r[1].map(c => `<td class="r num">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -172,34 +180,35 @@ async function plan() {
   planInputs(); stay(); const tk = RUN, had = Whole.data; await Whole.read(); if (tk !== RUN) return; if (!had && Whole.data) planInputs();
   const ch = choice(), lines = activeLines(), custom = lines.some(l => l.id === 'CUSTOM'), { R, F, C } = await judge(ch, lines, custom), today = isToday(), hub = esc(hubName());
   if (tk !== RUN) return; ST.R = R;
-  const kinds = Object.keys(F.parts), part_ = F.both ? 'both' : kinds.includes(ST.part) ? ST.part : kinds[0], W = C[part_] || null, moves = !!(lines.length || ST.fleet || ST.speed), roads = !!(ch.roads.length || ch.widen.length);
+  const kinds = Object.keys(F.parts), part_ = F.both ? 'both' : kinds.includes(ST.part) ? ST.part : kinds[0], W = C[part_] || null, moves = !!(lines.length || ST.fleet || ST.speed), roads = !!(ch.roads.length || ch.widen.length), GC = ch.plans.length ? C.plans || C.both : null;
   const side = ST.keep.length ? await compared(ch) : ''; if (tk !== RUN) return;
   const ci = ST.fleet * 3 + ST.speed, who = cap(describe('transit')), d45 = R ? R.in45_1 - R.in45_0 : 0, t0 = R && nfi(R.hubT0), t1 = R && nfi(R.hubT1);
   const reach = !R ? '' : today ? `This is the network as it runs today. An average resident reaches the ${hub} area in ${nfi(R.hubT1)} minutes by public transport in the morning peak. Choose a change below.`
     : !moves ? '' : d45 < 5000 && t0 === t1 ? `<b>${who}</b> would change little for trips to ${hub}. The average stays near ${t1} minutes.`
     : d45 < 5000 ? `<b>${who}</b> would cut the average trip to ${hub} from ${t0} to ${t1} minutes. It brings no one new within 45 minutes.`
     : `<b>${who}</b> would bring <b>${people(d45)} more residents</b> within 45 minutes of ${hub}${t0 === t1 ? `. The average trip there stays near ${t1} minutes.` : ` and cut the average trip there from ${t0} to ${t1} minutes.`}`;
-  const RC = C.roads || (roads && C.both), says = [reach, moves && !roads && C.transit ? Whole.ease(C.transit) : '', RC ? Whole.finding(RC, cap(describe(C.both ? '' : 'roads')), ST.hub, hubNamed) : ''].filter(Boolean);
-  const f = says.join(' ') || `<b>${cap(describe())}</b> ${ch.lines.length + ch.roads.length + ch.widen.length > 1 ? 'have' : 'has'} not been worked out together. The nearest choices that have are below.`;
+  const RC = C.roads || (roads && C.both), says = [GC && GC.brings ? Whole.settled(GC, cap(describe(C.both ? '' : 'plans'))) : '', reach, moves && !roads && C.transit ? Whole.ease(C.transit) : '', RC ? Whole.finding(RC, cap(describe(C.both ? '' : 'roads')), ST.hub, hubNamed) : '', W && !GC ? Whole.jobs(W) : ''].filter(Boolean);
+  const f = says.join(' ') || `<b>${cap(describe())}</b> ${ch.lines.length + ch.roads.length + ch.widen.length + ch.plans.length > 1 ? 'have' : 'has'} not been worked out together. The nearest choices that have are below.`;
   const kp = !R ? [] : [['Residents within 45 minutes of ' + hub, delta(R.in45_0, R.in45_1, people)], ['Average morning trip to ' + hub, delta(R.hubT0, R.hubT1, mins, false)], ['Share of the city an average resident reaches in 45 minutes', delta(R.acc0, R.acc1, pct)], ['Residents with a bus every 5 minutes within 400 m', delta(S.afreq_city[0], S.afreq_city[ci], pct)]];
-  const top = R ? R.top : [], lv = today || !moves ? 'high' : custom ? 'ind' : lines.length ? 'good' : 'high';
-  const why = today || !moves ? 'These are full timetable runs, checked against published figures.' : custom ? 'A drawn line has no engineered alignment, stations or timetable.' : lines.length ? `New metro lines use a sketch model. Tested on four open lines it was within 5 minutes for ${pct(ANS.rel.within5)} of trips, and it overstates the citywide gain by about ${ANS.rel.overstate}%.` : 'Bus changes are full timetable runs: the fleet is put on today\'s routes and every trip is re-timed.';
-  const far = ST.hub === 'NMIA' || ST.hub === 'BEL' ? '<p class="hint">Navi Mumbai buses are not in the open timetable, so times to this destination are upper bounds and gains from a new line are overstated.</p>' : '';
+  const top = R ? R.top : [], lv = !today && moves && custom ? 'ind' : 'good';
+  const routed = Object.entries(D.summary.agency || {}).filter(q => q[1].worked_out).map(q => q[0]).join(' and ');
+  const why = today || !moves ? `These are full timetable runs.${routed ? ` The buses of ${routed} are worked out from their published list of routes, because no timetable of theirs is open.` : ''} No journey has been timed on the ground against them yet.` : custom ? 'A drawn line has no engineered alignment, stations or timetable.' : lines.length ? `New metro lines use a sketch model. Tested on four open lines it was within 5 minutes for ${pct(ANS.rel.within5)} of trips, and it overstates the citywide gain by about ${ANS.rel.overstate}%.` : 'Bus changes are full timetable runs: the fleet is put on today\'s routes and every trip is re-timed.';
   // ---- the sheet, always in this order: reach, drives, roads, how people travel and who gains, traffic, carbon dioxide, trust
-  const named = !today && Whole.data, first = !R ? '' : today ? tiles(kp) : `<h4>Reach by public transport</h4>` + (moves ? tiles(kp) + `<div class="lbl">Where trips to ${hub} get shorter</div>` + (top.length ? bars(top.map(w => [w.id + ' ' + w.name, w.saved, nfi(w.saved) + ' min']), Math.max(top[0].saved, 1)) : '<p class="hint">No ward gains half a minute or more on the trip to this destination.</p>') + far
-    : `<p class="hint">It stays as it is today: an average resident reaches the ${hub} area in ${t1} minutes in the morning peak. Road projects change no train, metro or bus time here.</p>`);
-  const both = named && kinds.length > 1 && !F.both ? `<div class="fld"><div class="lbl">The effect on roads, travel and carbon dioxide of</div><div class="seg" id="dc-part">${kinds.map(p => `<button data-p="${p}" aria-pressed="${p === part_}">${Whole.PART[p]}</button>`).join('')}</div><p class="hint">The road projects and the lines or buses were worked out separately, each against today. Reach by public transport, above, answers the lines and buses.</p></div>` : '';
-  const near = named && part_ && !W ? F.parts[part_].near : [], blank = !named || W || !part_ ? '' : `<div class="nocase"><p><b>This mix has not been worked out together${kinds.length > 1 ? ` for ${part_ === 'roads' ? 'the road projects' : 'the lines and buses'}` : ''}.</b> The nearest that ${near.length > 1 ? 'have' : 'has'}:</p><div class="chips">${near.map((c, i) => `<button class="chip" data-near="${i}">${esc(c.name)}</button>`).join('')}</div></div>`;
-  const O = { hub: ST.hub, names: hubNamed, tiles, line: id => (S.lines.find(l => l.id === id) || {}).short || id, roads: part_ === 'transit' ? [] : ch.roads.map(i => Whole.caseOf('roads', i)).filter(Boolean) }, notes = O.roads.filter(r => r.note).map(r => `<li><b>${esc(r.name)}:</b> ${esc(r.note)}</li>`);
+  const named = !today && Whole.data, first = !R ? '' : today ? tiles(kp) : `<h4>Reach by public transport</h4>` + (moves ? tiles(kp) + `<div class="lbl">Where trips to ${hub} get shorter</div>` + (top.length ? bars(top.map(w => [w.name, w.saved, nfi(w.saved) + ' min']), Math.max(top[0].saved, 1)) : `<p class="hint">No ward${wide() ? ' or town' : ''} gains half a minute or more on the trip to this destination.</p>`)
+    : `<p class="hint">It stays as it is today: an average resident reaches the ${hub} area in ${t1} minutes in the morning peak. Nothing that is switched on changes a train, metro or bus time.</p>`);
+  const said = { roads: 'the road projects', transit: 'the lines and buses', plans: 'the large developments' }, apart = Whole.list(kinds.map(p => said[p]));
+  const both = named && kinds.length > 1 && !F.both ? `<div class="fld"><div class="lbl">The effect on roads, travel and carbon dioxide of</div><div class="seg" id="dc-part">${kinds.map(p => `<button data-p="${p}" aria-pressed="${p === part_}">${Whole.PART[p]}</button>`).join('')}</div><p class="hint">${cap(apart)} were worked out separately, each against today.${moves ? ' Reach by public transport, above, answers the lines and buses.' : ''}</p></div>` : '';
+  const near = named && part_ && !W ? F.parts[part_].near : [], blank = !named || W || !part_ ? '' : `<div class="nocase"><p><b>This mix has not been worked out together${kinds.length > 1 ? ` for ${said[part_]}` : ''}.</b>${near.length ? ` The nearest that ${near.length > 1 ? 'have' : 'has'}:</p><div class="chips">${near.map((c, i) => `<button class="chip" data-near="${i}">${esc(c.name)}</button>`).join('')}</div>` : ' Switch on one at a time to see each.</p>'}</div>`;
+  const O = { hub: ST.hub, names: hubNamed, tiles, line: id => (S.lines.find(l => l.id === id) || {}).short || id, roads: part_ === 'transit' || part_ === 'plans' ? [] : ch.roads.map(i => Whole.caseOf('roads', i)).filter(Boolean) }, notes = O.roads.concat(part_ === 'plans' || part_ === 'both' ? ch.plans.map(i => Whole.caseOf('plans', i)).filter(Boolean) : []).filter(r => r.note).map(r => `<li><b>${esc(r.name)}:</b> ${esc(r.note)}</li>`);
   const drawn = custom ? '<p class="hint">Your own line is worked out for reach and trip times. Its effect on the roads is not worked out yet.</p>' : '', limits = W ? Whole.data.limits : [], own = W ? Whole.data.reliability : null, smp = W ? [...new Set(Whole.data.prov.filter(p => p.mode === 'sample').map(p => p.label))] : [];
   const trust = !W ? rel(lv, why) : `<h4>How far to trust it</h4>` + (moves ? rel(lv, '<b>Reach by public transport.</b> ' + why) : '') + rel(own.grade, `<b>Roads, travel and carbon dioxide.</b> ${esc(own.why)}`).replace(' id="dc-rel"', moves ? '' : ' id="dc-rel"') + basis(Whole.data.prov) + (notes.length ? `<ul class="pts">${notes.join('')}</ul>` : '') + `${checks(Whole.data.checks)}<div class="lbl">Limits</div><ul class="pts">${limits.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
   const kept = ST.keep.some(q => stamp(q.ch) === stamp(ch)), keeper = today || custom || !Whole.data ? '' : `<div class="acts"><button class="btn" id="dc-keep"${kept || ST.keep.length >= KEEP ? ' disabled' : ''}>${icon(kept ? 'check' : 'plus', 15)} ${kept ? 'Kept to compare' : ST.keep.length >= KEEP ? 'Three plans kept' : 'Keep to compare'}</button></div>`;
   out(finding(f) + keeper + side + first + both + blank + drawn + (W ? Whole.sheet(W, O) : '') + trust + actions(), plain(f),
-    { title: today ? 'Public transport in Greater Mumbai today' : 'Plan tested: ' + describe(), finding: plain(f), rows: (today || moves ? kp.map(k => [plain(k[0]), plain(k[1])]) : []).concat(W ? Whole.rows(W, O) : []), table: W ? Whole.roadTable(W) : null, list: today || !moves ? null : ['Wards that gain most on the trip to ' + hubName(), top.map(w => [w.id + ' ' + w.name, nfi(w.saved) + ' min saved'])],
-      rel: (today || moves ? (W ? 'Reach by public transport: ' : '') + REL[lv][0] + '. ' + plain(why) : '') + (W ? ` Roads, travel and carbon dioxide: ${REL[own.grade][0]}. ${own.why}` : '') + (both ? ' The road projects and the lines or buses were worked out separately; the figures for roads, travel and carbon dioxide are for ' + (part_ === 'roads' ? 'the road projects.' : 'the lines and buses.') : ''), limits: W ? limits.join(' ') : null,
+    { title: today ? `Public transport in ${CS.area.name} today` : 'Plan tested: ' + describe(), finding: plain(f), rows: (today || moves ? kp.map(k => [plain(k[0]), plain(k[1])]) : []).concat(W ? Whole.rows(W, O) : []), table: W ? Whole.roadTable(W) : null, list: today || !moves ? null : [`${Wards()} that gain most on the trip to ${hubName()}`, top.map(w => [w.name, nfi(w.saved) + ' min saved'])],
+      rel: (today || moves ? (W ? 'Reach by public transport: ' : '') + REL[lv][0] + '. ' + plain(why) : '') + (W ? ` Roads, travel and carbon dioxide: ${REL[own.grade][0]}. ${own.why}` : '') + (both ? ` ${cap(apart)} were worked out separately; the figures for roads, travel and carbon dioxide are for ${said[part_]}.` : ''), limits: W ? limits.join(' ') : null,
       sample: W && smp.length ? `${Whole.list(smp)}: sample figures, standing in for the real source. The result compares one plan with another. It is not the traffic on a road.` : null, basis: W ? `${Whole.data.basis} It rests on: ${Whole.list([...new Set(Whole.data.prov.map(p => p.label))])}.${moves ? ' ' + S.basis : ''}` : null });
   // beside the switches, the answer in one line each, and the way down to the sheet
-  const go = $('#dc-go'), far_ = RC && (RC.drive[ST.hub] ? ST.hub : Object.entries(RC.drive).sort((a, b) => (b[1].car[0] - b[1].car[1]) - (a[1].car[0] - a[1].car[1]))[0][0]), says_ = [moves && R ? `Public transport to ${hub}: ${t0 === t1 ? t1 : `${t0} to <b>${t1}</b>`} min` : '', RC ? `Drive to ${esc(hubNamed(far_))}: ${Whole.one(RC.drive[far_].car[0])} to <b>${Whole.one(RC.drive[far_].car[1])}</b> min` : ''].filter(Boolean);
+  const go = $('#dc-go'), hrsMore = GC ? -GC.gains.all.minutes_peak / 60 : 0, far_ = RC && (RC.drive[ST.hub] ? ST.hub : Object.entries(RC.drive).sort((a, b) => (b[1].car[0] - b[1].car[1]) - (a[1].car[0] - a[1].car[1]))[0][0]), says_ = [GC && GC.brings ? `Brings <b>${Whole.more(GC.brings)}</b>` : '', GC && Math.abs(hrsMore) >= 1 ? `Trips made today: <b>${Whole.hrs(Math.abs(hrsMore))} hours ${hrsMore > 0 ? 'more' : 'less'}</b> in the peak hour` : '', moves && R ? `Public transport to ${hub}: ${t0 === t1 ? t1 : `${t0} to <b>${t1}</b>`} min` : '', RC ? `Drive to ${esc(hubNamed(far_))}: ${Whole.one(RC.drive[far_].car[0])} to <b>${Whole.one(RC.drive[far_].car[1])}</b> min` : ''].filter(Boolean);
   go.hidden = today; go.innerHTML = today ? '' : `<div>${says_.map(s => `<p>${s}</p>`).join('') || '<p>Not worked out together yet</p>'}</div><button class="btn pri" type="button">See the whole effect</button>`;
   if (!today) $('button', go).onclick = () => clear($('#dc-out'));
   stay(true);
@@ -210,8 +219,9 @@ async function plan() {
   const M = W ? [['saved', 'Time saved'], ['pcu_h', 'Traffic'], ['co2_kg_km', 'Carbon dioxide']] : null, by = part_ === 'transit' ? 'saved' : 'pcu_h', at = !W ? 'saved' : M.some(v => v[0] === ST.view) ? ST.view : by;
   views(M, at, v => { ST.view = v === by ? null : v; render(); }); drawLines(lines);
   const u = { L: window.L, layer: xlayer, svg: xsvg, canvas: marks, deco }, flat = l => (Array.isArray(l[0][0]) ? l : [l]);
+  if (map && ch.plans.length && (part_ === 'plans' || part_ === 'both')) for (const i of ch.plans) { const r = Whole.caseOf('plans', i); for (const id of (r && r.zones) || []) { const z = Z.findIndex(q => String(q.id) === id); if (z >= 0) D.ewards.geom[z].forEach(q => u.L.polygon(q.map(g => g.map(p => [p[1], p[0]])), { renderer: u.canvas, color: Whole.INK, weight: 2.2, dashArray: '6 5', fill: false, interactive: false }).addTo(u.layer)); } }
   let own_ = ''; if (map && roads) { const reg = await CS.pub('register').catch(() => null); if (tk !== RUN) return; const at_ = O.roads.map(r => reg && reg.rows.find(q => q.id === r.id)).filter(q => q && q.line).map(q => ({ lines: flat(q.line), rough: q.rough }));
-    const wide = ch.widen.map(i => Whole.caseOf('widen', i)).filter(w => w && w.line).map(w => ({ lines: w.line.map(Whole.unpack) })); if (at !== 'saved') Whole.draw(u, W, at); const mine = at_.concat(part_ === 'transit' ? [] : wide); own_ = Whole.own(u, mine);
+    const wide = ch.widen.map(i => Whole.caseOf('widen', i)).filter(w => w && w.line).map(w => ({ lines: w.line.map(Whole.unpack) })); if (at !== 'saved') Whole.draw(u, W, at); const mine = part_ === 'plans' ? [] : at_.concat(part_ === 'transit' ? [] : wide); own_ = Whole.own(u, mine);
     const box = mine.flatMap(q => q.lines.flat()); if (box.length) fitTo(window.L.latLngBounds(box).pad(0.6), 'plan ' + ch.roads.concat(ch.widen).sort().join(), { maxZoom: 13.5 }); else cityView(); } else if (map) { cityView(); if (at !== 'saved') Whole.draw(u, W, at); }
   if (at !== 'saved') { if (map && openLayer && map.hasLayer(openLayer)) map.removeLayer(openLayer); zonesOff(); const g = $('#dc-legend'); g.hidden = false; const any = W.map[at].some(v => Math.abs(v) >= 2); g.innerHTML = Whole.legend(at, any, own_); if (ST.note) ST.note.figcap = Whole.caption(at, any, own_); return; }
   if (W && part_ !== 'transit') {
@@ -228,6 +238,7 @@ function rankData() {
   rows.forEach(r => catchment([r.l]).then(c => { r.catch = c; if (ST.task === 'rank') { const el = $(`[data-catch="${r.l.id}"]`); if (el) el.textContent = c == null ? 'n/a' : people(c); } }));
   return cache[key] = rows;
 }
+const p1 = v => (100 * v).toFixed(1) + '%', k1 = s => s.replace(/^(<b>)?(.)/, (m, a, b) => (a || '') + b.toUpperCase());
 async function rank() {
   const tk = RUN;
   const rows = rankData().slice(), by = ST.rankBy, val = r => by === 'reach' ? r.reach : by === 'save' ? r.save : by === 'perkm' ? r.save / r.km : (r.catch || 0);
@@ -235,13 +246,16 @@ async function rank() {
   if (!ST.rankSel || !rows.find(r => r.l.id === ST.rankSel)) ST.rankSel = best.l.id; const sel = rows.find(r => r.l.id === ST.rankSel);
   $('#dc-in').innerHTML = `<label class="f">Rank by<select id="dc-by"><option value="reach">Gain in city reach</option><option value="save">Residents saving 10 minutes</option><option value="catch">New residents near a station</option><option value="perkm">Benefit per kilometre</option></select></label>`;
   $('#dc-by').value = by; $('#dc-by').onchange = e => { ST.rankBy = e.target.value; ST.rankSel = null; render(); }; pickTo(() => { ST.rankSel = null; });
-  const f = `Opened on its own, <b>${esc(best.l.short)}</b> does most: <b>${people(best.save)} residents</b> would save 10 minutes or more on the trip to ${hub}, and the share of the city an average resident reaches in 45 minutes rises from ${pct(best.R.acc0)} to ${pct(best.R.acc1)}.` + (perkm.l.id !== best.l.id ? ` Per kilometre built, ${esc(perkm.l.short)} gives most.` : '');
+  // each way of ranking has its own "most"; where another line does most for the trip to the place chosen, that is said too
+  const top = rows.reduce((a, b) => (b.save > a.save ? b : a)), nm = r => `<b>${esc(r.l.short)}</b>`, saves = r => `<b>${people(r.save)} residents</b> would save 10 minutes or more on the trip to ${hub}`, reaches = r => `the share of the city an average resident reaches in 45 minutes would rise from ${p1(r.R.acc0)} to ${p1(r.R.acc1)}`;
+  const f = `Opened on its own, ${nm(best)} ` + (by === 'reach' ? `does most for where people can get to: ${reaches(best)}.` + (best.save >= 100 ? ` ${k1(saves(best))}.` : '') : by === 'save' ? `does most for the trip to ${hub}: ${saves(best)}.` : by === 'perkm' ? `does most for each kilometre built: ${saves(best)}, over ${best.km.toFixed(1)} km.` : `brings a station nearest to the most people: <b>${people(best.catch || 0)} residents</b> would newly live within 1 km of one.`) +
+    (top.l.id !== best.l.id && top.save > best.save ? ` For the trip to ${hub} itself ${nm(top)} does most: ${people(top.save)}.` : '') + (by !== 'perkm' && perkm.l.id !== best.l.id && perkm.l.id !== top.l.id ? ` Per kilometre built, ${esc(perkm.l.short)} gives most.` : '');
   const tb = `<div class="tblwrap"><table class="tbl" id="dc-rank"><thead><tr><th>#</th><th>Line</th><th class="r">Save 10 min to ${esc(S.hubs[hubIdx()].id === 'BKC' ? 'BKC' : hubName().split(' ')[0])}</th><th class="r">City reach</th><th class="r">Newly within 1 km</th></tr></thead><tbody>${rows.map((r, i) => `<tr data-l="${r.l.id}" class="${r.l.id === ST.rankSel ? 'sel' : ''}" tabindex="0"><td class="num">${i + 1}</td><td><i class="dot" style="background:${r.l.color}"></i><b>${esc(r.l.short)}</b><small>${r.km.toFixed(1)} km · ${r.l.status === 'building' ? 'under construction' : 'proposed'}</small></td><td class="r num">${people(r.save)}</td><td class="r num">+${(r.reach * 100).toFixed(1)} pts</td><td class="r num" data-catch="${r.l.id}">${r.catch == null ? '…' : people(r.catch)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Tap a row to see that line on the map. Each line is tested alone, on today's bus and rail network.</p>`;
-  const why = `Each line is added with the sketch model, which was within 5 minutes for ${pct(ANS.rel.within5)} of trips on four open lines. Stations and speeds are as published; the Gold Line route is indicative.`;
+  const why = `Each line is added with the sketch model, which was within 5 minutes for ${pct(ANS.rel.within5)} of trips on four open lines. Stations and speeds are as published where they are; the others run at the speed of the lines open today.`;
   out(finding(f) + tb + rel('good', why) + actions(), plain(f), { title: 'Planned metro lines ranked, trips measured to ' + hubName(), finding: plain(f), table: [['Rank', 'Line', 'Length', 'Residents saving 10 min', 'City reach gain', 'Newly within 1 km'], rows.map((r, i) => [i + 1, r.l.short, r.km.toFixed(1) + ' km', people(r.save), '+' + (r.reach * 100).toFixed(1) + ' points', r.catch == null ? 'n/a' : people(r.catch)])], rel: 'Good. ' + why });
   $$('#dc-rank tbody tr').forEach(tr => tr.onclick = () => { ST.rankSel = tr.dataset.l; render(); });
   ST.R = sel.R; drawLines([sel.l]);
-  const z = bytes((await part(maskOf([sel.l]))).c[0].h[ST.hub].z); if (tk !== RUN) return;
+  const z = bytes((await part(setOf([sel.l]))).c[0].h[ST.hub].z); if (tk !== RUN) return;
   paint({ title: `${sel.l.short}: minutes saved to ${hubName()}`, breaks: [2, 5, 10, 20], labels: ['Under 2', '2 to 5', '5 to 10', '10 to 20', '20 and over'], val: i => z[i] * ANS.step, cols: SEQ, none: true });
 }
 // ---------------------------------------------------------------- 3. check a site
@@ -256,39 +270,42 @@ function siteData() {
   return cache.site = { R, j0, j1, now, later };
 }
 const grade = p => p >= 0.8 ? 'A' : p >= 0.6 ? 'B' : p >= 0.4 ? 'C' : p >= 0.2 ? 'D' : 'E';
+// the job centres a site is graded on, by name; and a zone with the ward or town it is in
+const centres = () => Whole.list((ANS.jobs || []).map(i => (S.hubs.find(h => h.id === i) || { name: i }).name.replace(/ and /g, ' & ')));
+const place = z => (z.name ? `${z.name}, ${partName(z.ward)}` : `Electoral ward ${z.id}, ${wardName(z.ward)}`);
 const gbadge = (g, big) => `<span class="grade${big ? ' big' : ''}" style="background:${GRADE[g]}">${g}</span>`;
 function site() {
   const X = siteData(), o = ST.sel;
-  $('#dc-in').innerHTML = `<p class="hint lead">${icon('site', 16)} Tap the map where the site is. The report covers the electoral ward around it, about ${nfi(Math.round(tot / S.nz / 1000) * 1000)} residents on average.</p>${o == null ? `<div class="chips"><button class="chip" id="dc-ex1">Try Bandra Kurla Complex</button><button class="chip" id="dc-ex2">Try Mankhurd</button></div>` : ''}`;
+  $('#dc-in').innerHTML = `<p class="hint lead">${icon('site', 16)} Tap the map where the site is. The report covers the ${wide() ? 'zone' : 'electoral ward'} around it, about ${nfi(Math.round(tot / S.nz / 1000) * 1000)} residents on average.</p>${o == null ? `<div class="chips"><button class="chip" id="dc-ex1">Try ${esc(S.hubs[0].name)}</button><button class="chip" id="dc-ex2">Try the zone with the widest gap</button></div>` : ''}`;
   const near = (la, lo) => { const inR = r => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > la) !== (b[1] > la) && lo < (b[0] - a[0]) * (la - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
     const hit = D.ewards.geom.findIndex(g => g.some(poly => inR(poly[0]))); if (hit >= 0) return hit; let b = 0, bd = 1e9; P.slice(0, S.nz).forEach((p, i) => { const d = hav(la, lo, p[0], p[1]); if (d < bd) { bd = d; b = i; } }); return b; };
-  const e1 = $('#dc-ex1'); if (e1) { e1.onclick = () => { ST.sel = near(19.0653, 72.869); render(); }; $('#dc-ex2').onclick = () => { ST.sel = near(19.049, 72.932); render(); }; }
+  const e1 = $('#dc-ex1'); if (e1) { e1.onclick = () => { ST.sel = near(S.hubs[0].lat, S.hubs[0].lon); render(); }; $('#dc-ex2').onclick = () => { ST.sel = Z.reduce((a, z, i) => (z.gap > Z[a].gap ? i : a), 0); render(); }; }
   drawLines([]);
   paint({ title: 'Connectivity grade, today', breaks: [0.2, 0.4, 0.6, 0.8], labels: ['E  least connected fifth', 'D', 'C', 'B', 'A  best connected fifth'], val: i => X.now[i].rank, cols: [GRADE.E, GRADE.D, GRADE.C, GRADE.B, GRADE.A] });
-  if (o == null) { out(`<div class="empty">${icon('site', 28)}<p>No site chosen yet. The map shows every electoral ward graded A to E on four tests: rail or metro nearby, buses in the peak hour, how much of the city is within 45 minutes, and the trip to four job centres.</p></div>`, 'Tap the map to grade a site.', null); return; }
+  if (o == null) { out(`<div class="empty">${icon('site', 28)}<p>No site chosen yet. The map shows every ${wide() ? 'zone' : 'electoral ward'} graded A to E on four tests: rail or metro nearby, buses in the peak hour, how much of the city is within 45 minutes, and the trip to ${centres()}.</p></div>`, 'Tap the map to grade a site.', null); return; }
   const z = Z[o], n = X.now[o], l = X.later[o], g0 = grade(n.rank), g1 = grade(l.rank), q = X.R.zone[o];
-  const f = `This location is better connected than <b>${Math.round(n.rank * 100)}%</b> of the city's ${S.nz} electoral wards: grade <b>${g0}</b>.` + (g1 !== g0 ? ` When the lines under construction open it moves to grade <b>${g1}</b>.` : l.rank - n.rank > 0.03 ? ` The lines under construction lift it within the same grade.` : ` The lines under construction do not change its grade.`);
-  const tests = [['Rail or metro within 1 km', pct(z.arail) + ' of residents', n.rail], ['Buses in the peak hour within 400 m', nfi(z.bph) + ' an hour', n.bus], ['City reachable in 45 minutes', delta(q.a0, q.a1, pct), n.reach, l.reach], ['Average trip to BKC, Fort, Lower Parel and SEEPZ', delta(X.j0[o], X.j1[o], mins, false), n.jobs, l.jobs]];
-  const card = `<div class="report"><div class="report-h">${gbadge(g0, true)}<div><b>Electoral ward ${esc(z.id)}, ${esc(wardName(z.ward))}</b><small>Ward ${esc(z.ward)} · ${nfi(z.pop)} residents (Census 2011) · ${pct(Math.min(1, z.slumpop / Math.max(z.mpop, 1)))} in slum clusters</small></div></div>
+  const f = `This location is better connected than <b>${Math.round(n.rank * 100)}%</b> of the area's ${S.nz} ${wide() ? 'zones' : 'electoral wards'}: grade <b>${g0}</b>.` + (g1 !== g0 ? ` When the lines under construction open it moves to grade <b>${g1}</b>.` : l.rank - n.rank > 0.03 ? ` The lines under construction lift it within the same grade.` : ` The lines under construction do not change its grade.`);
+  const tests = [['Rail or metro within 1 km', pct(z.arail) + ' of residents', n.rail], ['Buses in the peak hour within 400 m', nfi(z.bph) + ' an hour', n.bus], ['City reachable in 45 minutes', delta(q.a0, q.a1, pct), n.reach, l.reach], [`Average trip to ${centres()}`, delta(X.j0[o], X.j1[o], mins, false), n.jobs, l.jobs]];
+  const card = `<div class="report"><div class="report-h">${gbadge(g0, true)}<div><b>${esc(place(z))}</b><small>${z.est ? '' : `Ward ${esc(z.ward)} · `}${nfi(z.pop)} residents (Census 2011${z.est ? ', an estimate within the town' : ''})${z.slumpop == null ? '' : ` · ${pct(Math.min(1, z.slumpop / Math.max(z.mpop, 1)))} in slum clusters`}</small></div></div>
     ${tests.map(t => `<div class="test"><span>${t[0]}</span><b class="num">${t[1]}</b>${gbadge(grade(t[2]))}${t[3] != null && grade(t[3]) !== grade(t[2]) ? `<span class="arr">→</span>${gbadge(grade(t[3]))}` : ''}</div>`).join('')}
     <div class="test tot"><span>Overall, today${g1 !== g0 ? ' and after committed lines' : ''}</span><b></b>${gbadge(g0)}${g1 !== g0 ? `<span class="arr">→</span>${gbadge(g1)}` : ''}</div></div>`;
-  const why = 'Grades compare this ward with the other 226 on the same four tests. They describe the ward, not a single plot, and population is from Census 2011.';
+  const zn = wide() ? 'zone' : 'ward', why = `Grades compare this ${zn} with the other ${S.nz - 1} on the same four tests. They describe the ${zn}, not a single plot, and population is from Census 2011.`;
   out(finding(f) + card + `<div class="chips"><button class="chip" id="dc-clr">Choose another site</button></div>` + rel('good', why) + actions(), plain(f),
-    { title: `Site connectivity: electoral ward ${z.id}, ${wardName(z.ward)} (ward ${z.ward})`, finding: plain(f), rows: tests.map(t => [t[0], plain(t[1]) + ', grade ' + grade(t[2]) + (t[3] != null && grade(t[3]) !== grade(t[2]) ? ' to ' + grade(t[3]) : '')]).concat([['Overall grade', g0 + (g1 !== g0 ? ' to ' + g1 + ' after lines under construction open' : '')]]), rel: 'Good. ' + why });
+    { title: `Site connectivity: ${place(z)}${z.est ? '' : ` (ward ${z.ward})`}`, finding: plain(f), rows: tests.map(t => [t[0], plain(t[1]) + ', grade ' + grade(t[2]) + (t[3] != null && grade(t[3]) !== grade(t[2]) ? ' to ' + grade(t[3]) : '')]).concat([['Overall grade', g0 + (g1 !== g0 ? ' to ' + g1 + ' after lines under construction open' : '')]]), rel: 'Good. ' + why });
   $('#dc-clr').onclick = () => { ST.sel = null; render(); };
 }
 // ---------------------------------------------------------------- 4. find the gaps
 function gaps() {
   const X = siteData(), order = Z.map((z, i) => i).sort((a, b) => Z[b].gap - Z[a].gap), top = order.slice(0, 20), cut = Z[order[Math.floor(S.nz * 0.1)]].gap, cut2 = Z[order[Math.floor(S.nz * 0.25)]].gap;
   const helped = top.filter(i => X.R.zone[i].a1 - X.R.zone[i].a0 >= 0.02 || X.j0[i] - X.j1[i] >= 5), res = top.reduce((s, i) => s + Z[i].pop, 0), wards = [...new Set(top.map(i => Z[i].ward))];
-  $('#dc-in').innerHTML = `<p class="hint lead">${icon('gaps', 16)} A gap is where many people live but little of the city can be reached in 45 minutes. Each electoral ward's density rank is set against its access rank.</p>`;
-  const f = `<b>${people(res)} residents</b> live in the 20 electoral wards where service lags density most, mainly in wards ${wards.slice(0, 4).map(esc).join(', ')}. The lines under construction help <b>${helped.length} of the 20</b>; the other ${20 - helped.length} need buses or a new line.`;
-  const tb = `<div class="tblwrap"><table class="tbl" id="dc-gap"><thead><tr><th>#</th><th>Electoral ward</th><th class="r">City in 45 min</th><th class="r">Buses / hr</th><th>Metro</th></tr></thead><tbody>${top.map((i, k) => { const z = Z[i], h = helped.includes(i); return `<tr data-i="${i}" class="${ST.sel === i ? 'sel' : ''}" tabindex="0"><td class="num">${k + 1}</td><td><b>${esc(z.id)}</b> <small>${esc(z.ward)} ${esc(wardName(z.ward))} · ${nfi(z.pop)} residents</small></td><td class="r num">${pct(X.R.zone[i].a0)}</td><td class="r num">${nfi(z.bph)}</td><td>${h ? '<span class="pill good">Helps</span>' : '<span class="pill warn">No help</span>'}</td></tr>`; }).join('')}</tbody></table></div><p class="hint">Tap a row to find it on the map.</p>`;
+  $('#dc-in').innerHTML = `<p class="hint lead">${icon('gaps', 16)} A gap is where many people live but little of the city can be reached in 45 minutes. Each ${wide() ? 'zone' : 'electoral ward'}'s density rank is set against its access rank.</p>`;
+  const f = `<b>${people(res)} residents</b> live in the 20 ${wide() ? 'zones' : 'electoral wards'} where service lags density most, mainly in ${esc(CS.area.within(wards.slice(0, 4)))}. The lines under construction help <b>${helped.length} of the 20</b>; the other ${20 - helped.length} need buses or a new line.`;
+  const tb = `<div class="tblwrap"><table class="tbl" id="dc-gap"><thead><tr><th>#</th><th>${wide() ? 'Zone' : 'Electoral ward'}</th><th class="r">City in 45 min</th><th class="r">Buses / hr</th><th>Metro</th></tr></thead><tbody>${top.map((i, k) => { const z = Z[i], h = helped.includes(i); return `<tr data-i="${i}" class="${ST.sel === i ? 'sel' : ''}" tabindex="0"><td class="num">${k + 1}</td><td><b>${esc(z.name || z.id)}</b> <small>${esc(partName(z.ward))} · ${nfi(z.pop)} residents</small></td><td class="r num">${pct(X.R.zone[i].a0)}</td><td class="r num">${nfi(z.bph)}</td><td>${h ? '<span class="pill good">Helps</span>' : '<span class="pill warn">No help</span>'}</td></tr>`; }).join('')}</tbody></table></div><p class="hint">Tap a row to find it on the map.</p>`;
   const why = 'Density and access are both measured, not assumed. Population is from Census 2011, so fast-growing areas may be understated.';
-  out(finding(f) + tb + rel('good', why) + actions(), plain(f), { title: 'Priority list: where service lags density', finding: plain(f), table: [['Rank', 'Electoral ward', 'Ward', 'Residents', 'City within 45 min', 'Peak buses per hour', 'Lines under construction'], top.map((i, k) => [k + 1, Z[i].id, Z[i].ward + ' ' + wardName(Z[i].ward), nfi(Z[i].pop), pct(X.R.zone[i].a0), nfi(Z[i].bph), helped.includes(i) ? 'Help' : 'No help'])], rel: 'Good. ' + why });
+  out(finding(f) + tb + rel('good', why) + actions(), plain(f), { title: 'Priority list: where service lags density', finding: plain(f), table: [['Rank', wide() ? 'Zone' : 'Electoral ward', wide() ? 'Ward or town' : 'Ward', 'Residents', 'City within 45 min', 'Peak buses per hour', 'Lines under construction'], top.map((i, k) => [k + 1, Z[i].name || Z[i].id, partName(Z[i].ward), nfi(Z[i].pop), pct(X.R.zone[i].a0), nfi(Z[i].bph), helped.includes(i) ? 'Help' : 'No help'])], rel: 'Good. ' + why });
   $$('#dc-gap tbody tr').forEach(tr => tr.onclick = () => { ST.sel = +tr.dataset.i; if (map) map.flyTo(P[ST.sel], 13.5, { duration: 0.6 }); render(); });
   drawLines(building());
-  paint({ title: 'Service gap: density rank minus access rank', breaks: [0, cut2, cut, Z[order[19]].gap], labels: ['Served in line with density, or better', 'Some gap', 'Top quarter', 'Top tenth', 'The 20 priority wards'], val: i => Z[i].gap, cols: NEED });
+  paint({ title: 'Service gap: density rank minus access rank', breaks: [0, cut2, cut, Z[order[19]].gap], labels: ['Served in line with density, or better', 'Some gap', 'Top quarter', 'Top tenth', 'The 20 to start with'], val: i => Z[i].gap, cols: NEED });
 }
 // ---------------------------------------------------------------- 5. metro so far
 function metro() {
@@ -296,9 +313,9 @@ function metro() {
   $('#dc-in').innerHTML = ''; pickTo();
   const f = `The ${m.open_lines} metro lines open today put <b>${people(d45)} more residents</b> within 45 minutes of ${hub} and cut the average trip there from ${nfi(R.hubT0)} to ${nfi(R.hubT1)} minutes. Residents within 1 km of rail or metro rose from ${pct(c.arail_railonly)} to ${pct(c.arail)}.`;
   const kp = [['Residents within 45 minutes of ' + hub, delta(R.in45_0, R.in45_1, people)], ['Average morning trip to ' + hub, delta(R.hubT0, R.hubT1, mins, false)], ['Share of the city an average resident reaches in 45 minutes', delta(R.acc0, R.acc1, pct)], ['Residents within 1 km of rail or metro', delta(c.arail_railonly, c.arail, pct)]];
-  const top = R.top, why = `Both sides are full timetable runs. No metro timetable is published, so trains are taken as one every ${m.headway_min} minutes at ${m.kmh} km/h; the published end-to-end time on Line 3 is 54 minutes against 59 here.`;
-  out(finding(f) + tiles(kp) + `<h4>Where trips to ${hub} got shorter</h4>` + (top.length ? bars(top.map(w => [w.id + ' ' + w.name, w.saved, nfi(w.saved) + ' min']), Math.max(top[0].saved, 1)) : '<p class="hint">No ward gains half a minute or more to this destination.</p>') + rel('good', why) + actions(), plain(f),
-    { title: 'What the metro has delivered so far', finding: plain(f), rows: kp.map(k => [plain(k[0]), plain(k[1])]), list: ['Wards that gained most on the trip to ' + hubName(), top.map(w => [w.id + ' ' + w.name, nfi(w.saved) + ' min saved'])], rel: 'Good. ' + why });
+  const top = R.top, waits = Object.values(m.published_waits || {}), why = `Both sides are full timetable runs. No metro timetable is published. ${waits.length ? `Trains come as often as each operator says, every ${Math.min(...waits)} to ${Math.max(...waits)} minutes in the peak, and run at about ${m.kmh} km/h with their stops.` : `Trains are taken as one every ${m.headway_min} minutes at ${m.kmh} km/h.`} How near that comes to the published running times is under How we know.`;
+  out(finding(f) + tiles(kp) + `<h4>Where trips to ${hub} got shorter</h4>` + (top.length ? bars(top.map(w => [w.name, w.saved, nfi(w.saved) + ' min']), Math.max(top[0].saved, 1)) : `<p class="hint">No ward${wide() ? ' or town' : ''} gains half a minute or more to this destination.</p>`) + rel('good', why) + actions(), plain(f),
+    { title: 'What the metro has delivered so far', finding: plain(f), rows: kp.map(k => [plain(k[0]), plain(k[1])]), list: [`${Wards()} that gained most on the trip to ${hubName()}`, top.map(w => [w.name, nfi(w.saved) + ' min saved'])], rel: 'Good. ' + why });
   drawLines([]);
   paint({ title: `Minutes saved to ${hubName()} by the metro open today`, breaks: [2, 5, 10, 20], labels: ['Under 2', '2 to 5', '5 to 10', '10 to 20', '20 and over'], val: i => R.saved(i), cols: SEQ, none: true });
 }
@@ -312,7 +329,7 @@ function initMap() {
   canvas = L.canvas({ padding: 0.3 }); deco = L.canvas({ pane: 'ddeco', padding: 0.3 }); marks = L.canvas({ pane: 'dmarks', padding: 0.3 });
   tip = L.tooltip({ direction: 'top', offset: [0, -8], opacity: 1 }); lineLayer = L.layerGroup().addTo(map);
   { const px = map.createPane('dx'); px.style.zIndex = 430; xsvg = L.svg({ pane: 'dx', padding: 0.3 }); xlayer = L.layerGroup().addTo(map); }
-  map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { padding: [10, 10] }); baseL = CS.addBase(map);
+  map.fitBounds(CS.area.box(), { padding: [10, 10] }); baseL = CS.addBase(map);
   D.ewards.geom.forEach((g, i) => { const l = L.polygon(g.map(poly => poly.map(ring => ring.map(p => [p[1], p[0]]))), { renderer: canvas, weight: 0.5, color: '#ffffff', fillOpacity: 0.8 });
     l.on('mouseover', () => { hover = i; }); l.on('mouseout', () => { if (hover === i) hover = null; });
     l.on('click', ev => { if (ST.drawing) return; if (HOOK.zone) { HOOK.zone(i, ev.latlng); return; } if (ST.task === 'site' || ST.task === 'gaps') { ST.sel = i; render(); } });
@@ -341,14 +358,16 @@ function drawLines(lines) {
 }
 function paint(o) {
   if (!map) return; zonesShown = true; $('#dc-legend').hidden = false; const hubMark = ST.task === 'plan' || ST.task === 'rank' || ST.task === 'metro';
-  zones.forEach((l, i) => { const v = o.val(i); let c = 0; while (c < o.breaks.length && v >= o.breaks[c]) c++; const sel = ST.sel === i && (ST.task === 'site' || ST.task === 'gaps');
-    l.setStyle({ fillColor: o.none && c === 0 ? NONE : o.cols[c], fillOpacity: o.fill != null ? o.fill : o.none && c === 0 ? 0.45 : 0.8, color: sel ? '#0d1b2e' : o.line || '#ffffff', weight: sel ? 3.5 : 0.5, opacity: 1 }); if (sel) l.bringToFront(); });
-  $('#dc-legend').innerHTML = `<div class="t">${esc(o.title)}</div>` + o.labels.map((t, i) => `<div class="row"><span class="sw" style="background:${o.none && i === 0 ? NONE : o.cols[i]}"></span>${t}</div>`).join('') + (hubMark ? `<div class="row"><span class="sw hubsw"></span>${esc(hubName())}</div>` : '') + (o.credit ? `<div class="row"><span>${o.credit}</span></div>` : '');
-  tipText = o.tip ? i => o.tip(i, Z[i]) : i => { const z = Z[i], v = o.val(i); return `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(wardName(z.ward))}<br>${esc(o.title.split(':').pop().trim())}: ${ST.task === 'site' ? grade(v) : Math.abs(v) < 1 && v !== 0 ? pct(v) : nfi(v)}`; };
+  let blank = false;
+  zones.forEach((l, i) => { const v = o.val(i), no = v == null || Number.isNaN(v); let c = 0; while (c < o.breaks.length && v >= o.breaks[c]) c++; const sel = ST.sel === i && (ST.task === 'site' || ST.task === 'gaps'); blank = blank || no;
+    l.setStyle({ fillColor: no ? VOID : o.none && c === 0 ? NONE : o.cols[c], fillOpacity: no ? 0.35 : o.fill != null ? o.fill : o.none && c === 0 ? 0.45 : 0.8, color: sel ? '#0d1b2e' : o.line || '#ffffff', weight: sel ? 3.5 : 0.5, opacity: 1 }); if (sel) l.bringToFront(); });
+  $('#dc-legend').innerHTML = `<div class="t">${esc(o.title)}</div>` + o.labels.map((t, i) => `<div class="row"><span class="sw" style="background:${o.none && i === 0 ? NONE : o.cols[i]}"></span>${t}</div>`).join('') + (blank ? `<div class="row"><span class="sw" style="background:${VOID}"></span>Data not available</div>` : '') + (hubMark ? `<div class="row"><span class="sw hubsw"></span>${esc(hubName())}</div>` : '') + (o.credit ? `<div class="row"><span>${o.credit}</span></div>` : '');
+  const none = i => { const v = o.val(i); return v == null || Number.isNaN(v) ? CS.area.tip(Z[i]) + 'Data not available' : null; };
+  tipText = o.tip ? i => none(i) || o.tip(i, Z[i]) : i => { const z = Z[i], v = o.val(i); return none(i) || `${CS.area.tip(z)}${esc(o.title.split(':').pop().trim())}: ${ST.task === 'site' ? grade(v) : Math.abs(v) < 1 && v !== 0 ? pct(v) : nfi(v)}`; };
 }
 
 function zonesOff() { zonesShown = false; tipText = null; zones.forEach(l => l.setStyle({ fillOpacity: 0, opacity: 0 })); if (map) map.closeTooltip(tip); }
-function cityView() { if (!map || viewKey === 'city') return; viewKey = 'city'; lastFit = null; const ph = window.matchMedia('(max-width:820px)').matches; map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); }
+function cityView() { if (!map || viewKey === 'city') return; viewKey = 'city'; lastFit = null; const ph = window.matchMedia('(max-width:820px)').matches; map.fitBounds(CS.area.box(), { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); }
 function fitTo(bounds, key, opt) { if (!map || viewKey === key) return; viewKey = key; lastFit = [bounds, Object.assign({ padding: [30, 30], animate: false }, opt || {})]; map.fitBounds(lastFit[0], lastFit[1]); }
 function stage(html) { const g = $('#dc-stage'); if (!g) return null; g.hidden = html == null; if (html != null) g.innerHTML = html; return g; }
 function views(list, cur, cb) { const v = $('#dc-views'); if (!v) return; v.hidden = !list; if (!list) { v.innerHTML = ''; return; }
@@ -376,12 +395,12 @@ const val = v => typeof v !== 'number' ? esc(String(v)) : v > 0 && v < 1 ? pct(v
 const checks = (list, title) => list && !Array.isArray(list) ? (list.total ? `<p class="hint chkline">${icon('check', 15)} ${list.passed} of ${list.total} checks on this answer passed.</p>` : '') : !list || !list.length ? '' : `<details class="fold"><summary>${title || 'Checks on this answer'} (${list.filter(c => c.ok).length} of ${list.length} passed)</summary><div class="chk">${list.map(c => `<div><span class="pill ${c.ok ? 'good' : 'warn'}">${c.ok ? 'Passed' : 'Not met'}</span><div><b>${esc(c.name)}</b><small>${esc(c.what)}: ${val(c.value)}. Target: ${esc(String(c.target))}.</small></div></div>`).join('')}</div></details>`;
 const assume = (list, title) => !list || !list.length ? '' : `<details class="fold"><summary>${title || 'Assumptions behind this answer'}</summary><div class="chk">${list.map(a => `<div><div><b>${esc(a.name)}</b><small>${val(a.value)} ${esc(a.unit || '')} · ${esc(a.basis)}</small></div></div>`).join('')}</div></details>`;
 // The switches of Test a plan, for a screen that lists the same projects: which kind a project is, whether it is on, and what it does
-const SHARE = {
+const SETS = { roads: 'roads', transit: 'on', plans: 'grow' }, SHARE = {
   read: () => Whole.read(),
-  of: id => { const X = Whole.data; if (!X) return null; const r = X.roads.find(q => q.id === id), t = r ? null : X.transit.find(q => q.id === id); return r ? { kind: 'roads', r } : t ? { kind: 'transit', r: t } : null; },
+  of: id => { const X = Whole.data; if (!X) return null; for (const kind of ['roads', 'transit', 'plans']) { const r = (X[kind] || []).find(q => q.id === id); if (r) return { kind, r }; } return null; },
   bus: r => { const c = Whole.data.cases.find(q => q.key === r.case); return c && !c.lines.length ? S.combos.findIndex(x => x.f === c.fleet && x.v === c.kmh) : -1; },
-  on(id) { const q = this.of(id); if (!q || !q.r.case) return false; if (q.kind === 'roads') return ST.roads.has(id); const b = this.bus(q.r); return b < 0 ? ST.on.has(id) : ST.fleet === Math.floor(b / 3); },
-  set(id, v) { const q = this.of(id); if (!q || !q.r.case) return; const b = q.kind === 'transit' ? this.bus(q.r) : -1; if (b >= 0) ST.fleet = v ? Math.floor(b / 3) : 0; else ST[q.kind === 'roads' ? 'roads' : 'on'][v ? 'add' : 'delete'](id); ST.part = q.kind; },
+  on(id) { const q = this.of(id); if (!q || !q.r.case) return false; if (q.kind !== 'transit') return ST[SETS[q.kind]].has(id); const b = this.bus(q.r); return b < 0 ? ST.on.has(id) : ST.fleet === Math.floor(b / 3); },
+  set(id, v) { const q = this.of(id); if (!q || !q.r.case) return; const b = q.kind === 'transit' ? this.bus(q.r) : -1; if (b >= 0) ST.fleet = v ? Math.floor(b / 3) : 0; else ST[SETS[q.kind]][v ? 'add' : 'delete'](id); ST.part = q.kind; },
   say(id) { const q = this.of(id); return q && q.r.case ? Whole.brief(q.kind, q.r, hubNamed) : ''; },
   get words() { return describe(); }
 };
@@ -412,11 +431,11 @@ function openNote() {
   const tbl = N.table ? `<table class="ntbl"><thead><tr>${N.table[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${N.table[1].map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
   const rows = N.rows ? `<table class="ntbl kv2"><tbody>${N.rows.map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('')}</tbody></table>` : '';
   const list = N.list && N.list[1].length ? `<h3>${esc(N.list[0])}</h3><table class="ntbl kv2"><tbody>${N.list[1].map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('')}</tbody></table>` : '';
-  $('#note-page').innerHTML = `<header><div class="nb">City Stack</div><div class="nd">Greater Mumbai · ${d}</div></header>
+  $('#note-page').innerHTML = `<header><div class="nb">City Stack</div><div class="nd">${esc(CS.area.name)} · ${d}</div></header>
     <p class="nk">Note for the file</p><h1>${esc(N.title)}</h1><div class="nf"><b>Finding.</b> ${esc(N.finding)}</div>${N.sample ? `<div class="nsample"><b>Sample data.</b> ${esc(N.sample)}</div>` : ''}
     <div class="ncols"><div>${rows}${tbl ? '' : list}<h3>How far to trust it</h3><p>${esc(N.rel)}</p></div>${img ? `<figure><img src="${img}" alt="Map for this finding"><figcaption>${esc(N.figcap || plain(($('#dc-legend .t') || { outerHTML: '' }).outerHTML))}</figcaption></figure>` : ''}</div>${tbl}
     <h3>Basis</h3><p>${esc(N.basis || S.basis || '')}</p>
-    <h3>Limits</h3><p>${N.limits ? esc(N.limits) : `The figures describe travel time and reach by public transport. They are not ridership or road-traffic forecasts. Population is from 2011. Zones cover Greater Mumbai only.`}</p>
+    <h3>Limits</h3><p>${N.limits ? esc(N.limits) : `The figures describe travel time and reach by public transport. They are not ridership or road-traffic forecasts. Population is from 2011. Zones cover ${esc(CS.area.name)} only.`}</p>
     <footer>${esc(N.foot || 'Prepared with City Stack. Open data: India_GTFS, DataMeet, MCGM, OpenStreetMap.')}</footer>`;
   $('#note').hidden = false; document.body.classList.add('noting'); $('#note-copied').textContent = '';
 }
@@ -427,7 +446,7 @@ function fitNote() { const pg = $('#note-page'); if (!pg || $('#note').hidden) r
   const w = pg.style.width; pg.style.width = PRINT_W + 'px'; const h = pg.scrollHeight; pg.style.width = w; if (h > PRINT_H) pg.style.setProperty('--fit', (PRINT_H / h).toFixed(3)); }
 function unfitNote() { const pg = $('#note-page'); if (pg) { pg.classList.remove('np'); pg.style.removeProperty('--fit'); } }
 addEventListener('beforeprint', fitNote); addEventListener('afterprint', unfitNote);
-function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.finding}\n` + (N.sample ? `\nSample data. ${N.sample}\n` : ''); if (N.rows) t += '\n' + N.rows.map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; if (N.table) t += '\n' + [N.table[0]].concat(N.table[1]).map(r => r.join(' | ')).join('\n') + '\n'; if (N.list && N.list[1].length) t += `\n${N.list[0]}\n` + N.list[1].map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; return t + `\nHow far to trust it. ${N.rel}\n\nSource: City Stack, Greater Mumbai.`; }
+function noteText() { const N = ST.note; let t = `${N.title}\n\nFinding. ${N.finding}\n` + (N.sample ? `\nSample data. ${N.sample}\n` : ''); if (N.rows) t += '\n' + N.rows.map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; if (N.table) t += '\n' + [N.table[0]].concat(N.table[1]).map(r => r.join(' | ')).join('\n') + '\n'; if (N.list && N.list[1].length) t += `\n${N.list[0]}\n` + N.list[1].map(r => `${r[0]}: ${r[1]}`).join('\n') + '\n'; return t + `\nHow far to trust it. ${N.rel}\n\nSource: City Stack, ${CS.area.name}.`; }
 
 // ---------------------------------------------------------------- tour
 const TOUR = [['#dc-switch', 'Start with the question', 'Every question is here, in groups. Pick the one in front of you.'], ['#dc-to', 'Set the destination', 'Trip times on this screen are measured to this place. Pick another, and the finding, the figures and the map change with it.'], ['#dc-finding', 'Read the finding', 'It comes first on every screen: the answer in a sentence or two you can repeat in a meeting.'], ['#dc-in', 'Change the settings', 'Choose a plan or a place. The finding, the figures and the map change with it.'], ['#dc-rel', 'Know how far to trust it', 'Each answer says how it was worked out and how firmly to hold it.'], ['#dc-note', 'Take it with you', 'One tap makes a one-page note with the map, the figures and the limits.']];
@@ -480,7 +499,7 @@ const heads = () => HEAD.filter(id => taskOf(id) && !MISSING.has(id) && (EG[id] 
 // a number stays on the line with its unit
 const tie = s => s.replace(/(\d) (km\/h|cm|mm|min|minutes|s|lakh|crore)\b/g, '$1\u00a0$2').replace(/min (\d\d)/g, 'min\u00a0$1');
 // a ward by its id: its name, its outline, and the middle of where its people live
-const ward = id => { const i = D.wards.wards.findIndex(w => w.id === id), q = Z.filter(z => z.ward === id), n = q.reduce((s, z) => s + z.mpop, 0); return i < 0 || !n ? null : { name: wardName(id), geom: D.wards.geom[i], at: [0, 1].map(c => q.reduce((s, z) => s + z.pt[c] * z.mpop, 0) / n) }; };
+const ward = id => { const i = D.wards.wards.findIndex(w => w.id === id), q = Z.filter(z => z.ward === id), n = q.reduce((s, z) => s + z.mpop, 0); return i < 0 || !n ? null : { name: wardName(id), town: CS.area.town(id), geom: D.wards.geom[i], at: [0, 1].map(c => q.reduce((s, z) => s + z.pt[c] * z.mpop, 0) / n) }; };
 function say(t, d) {
   if (!t.lead) return; const k = { esc, nfi, pct, people, Z, pop, tot, gradeOf, pub: CS.pub, ward }; let r = null; try { r = t.lead.say(k, d); } catch (e) { console.error(e); }
   const was = EG[t.id]; if (was && was.data !== d && DRAWN === t.id && JSON.stringify(was.data) !== JSON.stringify(d)) DRAWN = null;          // new figures for the finding that is lit: its layer is drawn again
@@ -503,7 +522,7 @@ function drawHome() {
 }
 function home() {
   const order = Z.map((z, i) => i).sort((a, b) => Z[b].gap - Z[a].gap).slice(0, 20), res = order.reduce((s, i) => s + Z[i].pop, 0);
-  const Rm = ANS.metro.h.BKC, rk = planned().map(l => ({ l, save: ANS.rank.h.BKC[l.id].s10 })).sort((a, b) => b.save - a.save)[0];
+  const Rm = ANS.metro.h.BKC, rk = planned().map(l => ({ l, acc: ANS.rank.h.BKC[l.id].acc1 })).sort((a, b) => b.acc - a.acc)[0];
   const built = (id, text, show) => { EG[id] = { text: tie(text), grade: 'good', show }; MISSING.delete(id); };
   const stop = s => [s[1], s[2]], track = l => ({ at: l.stations.map(stop), color: l.color }), halts = L => L.flatMap(l => l.stations.map(s => ({ at: stop(s), r: 1.5, color: '#fff', edge: 'none' })));
   // the place these findings measure trips to, marked the same way in each
@@ -515,7 +534,7 @@ function home() {
   built('metro', `The ${open.length} metro lines open today have brought <b>${people(Rm.in45_1 - Rm.in45_0)} more residents</b> within 45 minutes of BKC.`, () => brings('Metro lines open today', open, i => t0[i], i => t1[i]));
   if (!EG.plan) part(maskOf(building())).then(F => { const R = answer(F.c[0], 'BKC'), L = building();
     built('plan', `Finishing the ${L.length} metro lines under construction would bring <b>${people(R.in45_1 - R.in45_0)} more residents</b> within 45 minutes of BKC.`, () => brings('Metro lines under construction', L, R.today, i => R.today(i) - R.saved(i))); drawHome(); }).catch(e => { console.error(e); MISSING.add('plan'); drawHome(); });
-  built('rank', `Of the planned metro lines, ${esc(rk.l.short)} does most on its own: <b>${people(rk.save)} residents</b> would save 10 minutes or more to BKC.`, () => { const l = rk.l, ends = [l.stations[0], l.stations[l.stations.length - 1]];
+  built('rank', `Of the planned lines, ${esc(rk.l.short)} does most on its own: an average resident would reach <b>${p1(rk.acc)} of the city</b> in 45 minutes, against ${p1(ANS.base.acc)} today.`, () => { const l = rk.l, ends = [l.stations[0], l.stations[l.stations.length - 1]];
     return { title: `${l.short}, ${{ building: 'under construction', proposed: 'proposed' }[l.status]}`, key: [[l.color, l.name, 'line'], hub.key], lines: [track(l)], dots: [hub.dot].concat(halts([l])), names: ends.map(s => ({ at: stop(s), r: 5, html: esc(s[0]) })).concat(hub.name) }; });
   built('gaps', `<b>${people(res)} residents</b> live in the 20 areas where service lags density most.`, () => ({ title: 'The 20 areas where service lags density most', areas: order.map(i => ({ geom: D.ewards.geom[i], color: NEED[3] })) }));
   // every question, in its groups, set in two columns of about the same length
@@ -525,7 +544,7 @@ function home() {
   const group = g => `<div class="qg"><h3>${g[0]}</h3>${g[1].map(t => `<a href="#${t.id}"><span class="ji">${icon(t.icon || t.id, 20)}</span><span><b>${t.title}</b><span class="ln" data-line="${t.id}"></span></span>${icon('arrow', 16)}</a>`).join('')}${g[2].map(t => `<div class="soon"><span class="ji">${icon(t.icon, 20)}</span><span><b>${t.title}</b><span class="ln">${t.blurb} <span class="pill pending">Coming soon</span></span></span></div>`).join('')}</div>`;
   $('#qs-n').textContent = ALL().length; $('#qs').innerHTML = [rows.slice(0, cut), rows.slice(cut)].filter(c => c.length).map(c => `<div>${c.map(group).join('')}</div>`).join('');
   drawHome(); if (document.body.dataset.view === 'home') leads();
-  $('#trust').innerHTML = [[people(D.summary.pop), 'residents covered, Census 2011'], [nfi(D.summary.csa.connections), 'timetabled connections in the morning peak'], [String(S.nz), 'electoral wards with door-to-door travel times'], [pct(ANS.rel.within5), 'of trip times came within 5 minutes in a test on open metro lines']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+  $('#trust').innerHTML = [[people(D.summary.pop), 'residents covered, Census 2011'], [nfi(D.summary.csa.connections), 'timetabled connections in the morning peak'], [String(S.nz), `${wide() ? 'zones' : 'electoral wards'} with door-to-door travel times`], [pct(ANS.rel.within5), 'of trip times came within 5 minutes in a test on open metro lines']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
 }
 function init(helpers) {
   H = helpers; D = H.D; S = D.scen; ANS = D.access; Z = D.ewards.wards; pop = Z.map(z => z.mpop); tot = pop.reduce((a, b) => a + b, 0);
@@ -543,7 +562,7 @@ function init(helpers) {
 }
 function show(task) {
   if (task && (task !== ST.task || ST.fresh)) { ST.task = task; ST.fresh = false; if (S) render(); const p = $('#dc-panel'); if (p) p.scrollTop = 0; UP = CS.side.dec.folded; }
-  if (!map) return; setTimeout(() => { map.invalidateSize(); if (!fitted && $('#dmap').offsetWidth > 0) { fitted = true; const ph = window.matchMedia('(max-width:820px)').matches; if (ph && window.IntersectionObserver) new IntersectionObserver(es => document.body.classList.toggle('findhid', es[es.length - 1].intersectionRatio < 0.5), { root: $('#main'), threshold: [0, 0.5] }).observe($('#dc-find')); if (lastFit) map.fitBounds(lastFit[0], lastFit[1]); else map.fitBounds([[18.893, 72.776], [19.271, 72.981]], { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); } }, 60);
+  if (!map) return; setTimeout(() => { map.invalidateSize(); if (!fitted && $('#dmap').offsetWidth > 0) { fitted = true; const ph = window.matchMedia('(max-width:820px)').matches; if (ph && window.IntersectionObserver) new IntersectionObserver(es => document.body.classList.toggle('findhid', es[es.length - 1].intersectionRatio < 0.5), { root: $('#main'), threshold: [0, 0.5] }).observe($('#dc-find')); if (lastFit) map.fitBounds(lastFit[0], lastFit[1]); else map.fitBounds(CS.area.box(), { paddingTopLeft: ph ? [8, 56] : [16, 16], paddingBottomRight: ph ? [8, 24] : [16, 16], animate: false }); } }, 60);
 }
 return { init, show, leads, register, extend, preset: settingsFor, asked, list: () => ALL().map(t => ({ id: t.id, title: t.title, short: t.short, group: t.group })), rerun: () => { cache = {}; if (map && S && ST.task) render(); }, has: id => !!taskOf(id), groupOf: id => (taskOf(id) || {}).group, repaint: () => { if (map && S) render(); }, tasks: () => ALL().map(t => t.id) };
 })();

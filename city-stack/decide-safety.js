@@ -57,7 +57,7 @@ Decide.register({
         basis: `Deaths by corridor and by junction are from the Mumbai Road Safety Annual Report ${ry} of the Mumbai Traffic Police, for ${yrs} together. Deaths by year are from Road Accidents in India (Ministry of Road Transport and Highways), with the report's own count for ${ry}. Corridors are drawn by matching the report's road names to OpenStreetMap. Junctions are placed where the two named roads meet, or by a place search. ${S.rule.text}`,
         limits: `The report names only the corridors and junctions with most deaths; the other ${nfi(P.deaths - cd)} deaths were elsewhere. Deaths per km use the corridor lengths given in the report.${off.length ? ` Not drawn on the map: ${off.join(', ')}.` : ''} Junction deaths are part of the corridor totals where the junction lies on a corridor.`,
         foot: `Prepared with City Stack. Sources: Mumbai Road Safety Annual Report ${ry}; Road Accidents in India; OpenStreetMap.` };
-      k.out(k.finding(f) + k.tiles(kp) + `<h4>Corridors with most deaths per kilometre, ${yrs}</h4>` + cb + ctab + `<h4>Junctions with most deaths, ${yrs}</h4>` + jt +
+      k.out(k.finding(f) + k.tiles(kp) + CS.area.only() + `<h4>Corridors with most deaths per kilometre, ${yrs}</h4>` + cb + ctab + `<h4>Junctions with most deaths, ${yrs}</h4>` + jt +
         `<h4>Who was killed in ${ry}</h4>` + ub + `<p class="hint">Heavy and medium-heavy vehicles struck ${nfi(heavy)} of the ${nfi(kr)} people killed in ${ry} (${pct(heavy / kr)}), and buses ${nfi(bus)}.</p>` +
         k.basis(P.prov) + k.checks(P.checks, 'Checks on placing the report on the map') + k.rel('good', why, use) + k.actions(), k.plain(f), note);
       rows('#sf-j', i => { st.j = st.j === i ? null : i; k.rerender(); });
@@ -110,7 +110,7 @@ Decide.register({
       basis: more.basis || `${S.rule.text} Every stretch of main road is tested against that definition on the ${nfi(fg)} crashes with a death or a grievous injury, and set against what is usual for roads of its kind across the city.`,
       limits: 'A crash is placed where its record puts it. The list says where to inspect first; the cause and the remedy come from a site audit.' + (smp ? ' Sample records stand in for the police crash register.' : ''),
       foot: `Prepared with City Stack. Sources: ${smp ? 'sample crash records fitted to published totals' : 'police crash records'}; Mumbai Road Safety Annual Report ${P.report_year}; OpenStreetMap.` };
-    k.out(k.finding(f) + k.tiles(kp) + card + `<h4>Stretches to inspect first</h4>` + tb + k.basis(C.prov) + (more.html || '') + k.checks(C.checks, 'Checks on the screening') + k.rel(grade, why, use) + k.actions(), k.plain(f), note);
+    k.out(k.finding(f) + k.tiles(kp) + CS.area.only() + card + `<h4>Stretches to inspect first</h4>` + tb + k.basis(C.prov) + (more.html || '') + k.checks(C.checks, 'Checks on the screening') + k.rel(grade, why, use) + k.actions(), k.plain(f), note);
     rows('#sf-s', i => { st.s = st.s === i ? null : i; k.rerender(); });
     const bm = k.$('#sf-more'); if (bm) bm.onclick = () => { st.more = !st.more; if (!st.more && st.s >= 12) st.s = null; k.rerender(); };
     const bc = k.$('#sf-clr'); if (bc) bc.onclick = () => { st.s = null; k.rerender(); };

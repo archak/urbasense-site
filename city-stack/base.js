@@ -17,6 +17,27 @@ const absent = name => new Error('These results are not in this build yet (' + n
 const pubs = {}, pub = name => pubs[name] || (pubs[name] = (internal && engine.cuts ? api('cut/' + name).catch(e => { throw e.status === 404 ? absent(name) : e; }) : fetch('data/' + name + '.json').then(r => { if (!r.ok) throw absent(name); return r.json(); })).catch(e => { delete pubs[name]; throw e; }));
 // what has to be read again once an engine has let the visitor in
 const entered = [], onEnter = f => entered.push(f);
+// ---------------------------------------------------------------- the area, its parts and its zones, in words
+// No place is named in the code: the names come with the data. The city whose wards these are is the first part of the area
+// ("core"); the others are towns around it. A part is a ward with a letter or a whole town, which goes by its name; a zone
+// goes by its own name, or by its number where it is an electoral ward.
+const area = {
+  get name() { return (D.summary && D.summary.name) || 'the city'; },
+  get places() { return (D.summary && D.summary.places) || []; },
+  get core() { return (this.places.find(p => p.id === 'core') || {}).name || this.name; },
+  get towns() { return this.places.filter(p => p.id !== 'core').map(p => p.name); },
+  row: id => D.wards.wards.find(w => w.id === id) || { id, name: '' },
+  town: id => !!area.row(id).place,
+  part: id => { const w = area.row(id), n = w.name.split(',')[0]; return w.place ? n : (w.id + ' ' + n).trim(); },
+  zone: z => z.name || 'Electoral ward ' + z.id,
+  tip: z => `<b>${esc(area.zone(z))}</b> · ${esc(area.part(z.ward))}<br>`,
+  // "in wards M/E and P/N, and in Thane": the parts a list of zones lies in
+  within: ids => { const w = ids.filter(i => !area.town(i)), t = ids.filter(area.town).map(i => area.row(i).name), and = a => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0]); return [w.length ? `ward${w.length > 1 ? 's' : ''} ${and(w)}` : '', t.length ? and(t) : ''].filter(Boolean).join(' and '); },
+  // for an answer that covers the first part alone
+  only: () => (area.towns.length ? `<p class="hint"><b>Data not available for ${esc(area.towns.length > 1 ? area.towns.slice(0, -1).join(', ') + ' and ' + area.towns[area.towns.length - 1] : area.towns[0])}.</b> This answer covers ${esc(area.core)} only.</p>` : ''),
+  // the box that holds the middle of every zone, for the first view of a map
+  box: () => { const p = D.ewards.wards.map(z => z.pt), lim = f => [0, 1].map(k => f(...p.map(q => q[k]))); return [lim(Math.min), lim(Math.max)]; }
+};
 const hav = (la1, lo1, la2, lo2) => { const p = Math.PI / 180, a = Math.sin((la2 - la1) * p / 2) ** 2 + Math.cos(la1 * p) * Math.cos(la2 * p) * Math.sin((lo2 - lo1) * p / 2) ** 2; return 2 * 6371.0088 * Math.asin(Math.sqrt(a)); };
 
 const P = {
@@ -42,6 +63,7 @@ const P = {
   monsoon: '<path d="M7 15a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.6 1.5A3.3 3.3 0 0 1 17.5 15z"/><path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>',
   roads: '<path d="M8 3L5 21M16 3l3 18"/><path d="M12 4v3M12 10.5v3M12 17v3"/>',
   safety: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5h.01"/>',
+  riders: '<circle cx="9" cy="7.5" r="3"/><path d="M3.5 19v-1.5a5.5 5.5 0 0 1 11 0V19"/><path d="M15.5 5a3 3 0 0 1 0 5.2M17.5 13.2a5.4 5.4 0 0 1 3 4.8v1"/>',
   buses: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/><path d="M4 19h16"/>',
   siting: '<path d="M4 21V9l6-4v16M10 21V11l6-3v13M3 21h18"/><path d="M19 8V4M17 6h4"/>',
   ask: '<path d="M5 5h14v11H10l-4 3.5V16H5z"/><path d="M9 9.5h6M9 12.5h4"/>',
@@ -67,7 +89,8 @@ function addBase(map, o = {}) {
   for (const r of b.roads) L.polyline(dec(r[1]), { renderer: rRoad, color: BASE.road, weight: r[0] === 1 ? 1.8 : 0.9, opacity: r[0] === 1 ? 0.95 : 0.8, interactive: false }).addTo(roads);
   roads.addTo(map);
   if (o.rail !== false) load('rail').then(r => { for (const k in r.lines) for (const c of r.lines[k]) { L.polyline(c, { renderer: rRoad, color: BASE.rail, weight: 2.2, opacity: 0.9, interactive: false }).addTo(map); L.polyline(c, { renderer: rRoad, color: '#ffffff', weight: 1, opacity: 0.9, dashArray: '5 6', interactive: false }).addTo(map); } });
-  map.setMaxBounds([[18.8, 72.307], [19.42, 73.45]]);
+  // no farther than the drawn map: a little beyond its edges north and south, and by half its width to the sides, where a panel may stand
+  { const w = f0[2] - f0[0]; map.setMaxBounds([[f0[1] - 0.06, f0[0] - w / 2], [f0[3] + 0.06, f0[2] + w / 2]]); }
   const lab = labels(map, b.labels);
   return { roads, labels: lab };
 }
@@ -97,6 +120,11 @@ function snapshot(map, lab) {
   out.width = Math.round(r.width * dpr); out.height = Math.round(r.height * dpr); const ctx = out.getContext('2d'); ctx.scale(dpr, dpr); ctx.fillStyle = BASE.sea; ctx.fillRect(0, 0, r.width, r.height);
   const zi = e => parseInt(getComputedStyle(e.parentElement).zIndex, 10) || 0;
   for (const cv of $$('canvas', c).sort((a, b) => zi(a) - zi(b))) { const q = cv.getBoundingClientRect(); try { ctx.drawImage(cv, q.left - r.left, q.top - r.top, q.width, q.height); } catch (e) {} }
+  // points and lines drawn as SVG lie above the canvases, in the map's own layer coordinates
+  const o = map.layerPointToContainerPoint([0, 0]);
+  for (const e of $$('.leaflet-pane > svg path', c)) { const d = e.getAttribute('d'), s = getComputedStyle(e); if (!d || d === 'M0 0' || s.display === 'none' || s.visibility === 'hidden') continue; const q = new Path2D(d), a = +s.opacity; ctx.save(); ctx.translate(o.x, o.y);
+    if (s.fill !== 'none') { ctx.globalAlpha = a * s.fillOpacity; ctx.fillStyle = s.fill; ctx.fill(q, s.fillRule); }
+    if (s.stroke !== 'none') { ctx.globalAlpha = a * s.strokeOpacity; ctx.strokeStyle = s.stroke; ctx.lineWidth = parseFloat(s.strokeWidth); ctx.lineCap = s.strokeLinecap; ctx.setLineDash(s.strokeDasharray === 'none' ? [] : s.strokeDasharray.split(/[ ,]+/).map(parseFloat)); ctx.stroke(q); } ctx.restore(); }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; const own = (map.getPane('cs-label') || {}).children || [], off = e => e && e.style.visibility === 'hidden';
   if (lab) { for (const [i, p] of lab.placed.entries()) { if (off(own[i])) continue; ctx.font = (p.k === 'r' ? '700 10px ' : p.k === 'w' || p.k === 'p' ? 'italic 11px ' : '10.5px ') + 'IBM Plex Sans, sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.strokeText(p.t, p.x, p.y); ctx.fillStyle = p.k === 'w' ? '#4a7da6' : p.k === 'p' ? '#4b7a52' : p.k === 'r' ? '#5a6672' : '#3d4a57'; ctx.fillText(p.t, p.x, p.y); } }
   for (const e of $$('.nm', c)) { if (off(e)) continue; const q = e.getBoundingClientRect(), x = (q.left + q.right) / 2 - r.left, y = (q.top + q.bottom) / 2 - r.top; ctx.font = '600 12px IBM Plex Sans, sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 3.5; ctx.strokeText(e.textContent, x, y); ctx.fillStyle = '#0f1c2e'; ctx.fillText(e.textContent, x, y); }
@@ -174,5 +202,21 @@ async function loadInternal() {
   js.forEach((t, i) => { const sc = document.createElement('script'); sc.textContent = t + '\n//# sourceURL=internal/' + list.js[i]; document.head.appendChild(sc); });
   return true;
 }
-return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, onEnter, hav, icon, addBase, snapshot, depthPicture, splitter, BASE, WATER, MAP_CREDIT, api, auth, signIn, signOut, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; }, get who() { return held('cs-who'); } };
+// What the app says beside what others have published: a table the riders screen and the Checks page share. Every published
+// figure stands with who gave it, for when, and a link; how far off the app is stands beside it, a miss as plain as a hit.
+const beside = (() => {
+  const WAY = { tw: 'two-wheeler', car: 'car', pt: 'public transport', auto: 'auto or taxi', walk: 'on foot' }, half = v => (Math.round(v * 2) / 2).toString();
+  const by = { road: v => nfi(v), run: v => half(v) + ' min', riders: v => people(v), share: v => Object.entries(v).map(([k, x]) => `${WAY[k] || k} ${pct(x)}`).join(', ') };
+  const PILL = { near: ['good', 'Near'], off: ['warn', ''], sets: ['info', 'Set by it'], part: ['pending', 'Not comparable'], none: ['pending', 'Not worked out'] };
+  const apart = r => (r.kind === 'share' ? `${Math.round(Math.abs(r.off) * 100)} points ${r.off < 0 ? 'under' : 'over'} on ${WAY[r.worst] || r.worst}` : r.off >= 1 ? `${(1 + r.off).toFixed(1)} times as many` : `${Math.round(Math.abs(r.off) * 100)}% ${r.off < 0 ? 'under' : 'over'}`);
+  const say = r => (r.value != null ? by[r.kind](r.value) : r.range ? r.range.map(by[r.kind]).join(' to ') : '');
+  const both = r => { const w = r.with; if (!w || r.counted !== 'unknown' || w.all === w.toll) return ''; const o = r.as === 'toll' ? [w.all, 'with two-wheelers and autos'] : [w.toll, 'without two-wheelers and autos']; return `<small>${nfi(o[0])} ${o[1]}; the report does not say which it counted</small>`; };
+  const row = (r, thin) => { const p = PILL[r.verdict], when = String(r.when), how = `<span class="pill ${p[0]}">${p[1] || apart(r)}</span>${r.verdict === 'near' && r.off ? `<small>${apart(r)}</small>` : ''}`; return `<tr><td><b>${esc(r.what)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ''}${r.more ? `<small>The published figure also has ${esc(r.more)}.</small>` : ''}</td>
+    <td class="r"><b class="num">${say(r)}</b><small>${esc(when[0].toUpperCase() + when.slice(1))}. <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.by)}</a></small></td>
+    <td class="r"><b class="num">${r.tool == null ? '' : by[r.kind](r.tool)}</b>${both(r)}${thin ? how + '</td>' : `</td><td>${how}</td>`}</tr>`; };
+  // thin: for a side panel, where how near a figure is stands under it and not in a column of its own
+  const table = (rows, thin) => `<div class="tblwrap"><table class="tbl beside${thin ? ' thin' : ''}"><thead><tr><th>What</th><th class="r">Published</th><th class="r">Here</th>${thin ? '' : '<th>How near</th>'}</tr></thead><tbody>${rows.map(r => row(r, thin)).join('')}</tbody></table></div>`;
+  return { table, say, apart, word: r => PILL[r.verdict][1] || apart(r), tool: r => (r.tool == null ? '' : by[r.kind](r.tool)) };
+})();
+return { $, $$, esc, nfi, pct, people, cssv, D, load, pub, onEnter, area, beside, hav, icon, addBase, snapshot, depthPicture, splitter, BASE, WATER, MAP_CREDIT, api, auth, signIn, signOut, findEngine, loadInternal, get engine() { return engine; }, get internal() { return internal; }, get who() { return held('cs-who'); } };
 })();

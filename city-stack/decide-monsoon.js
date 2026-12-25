@@ -37,22 +37,22 @@ Decide.register({
     const T = F.tide, I = tideOnly ? T.ind : C.ind, city = F.city, d0 = Math.round(F.depths_m[0] * 100), d1 = Math.round(F.depths_m[1] * 100);
     const zix = {}; F.zone_ids.forEach((id, i) => { zix[String(id)] = i; });
     const zp = tideOnly ? T.zone_people_015 : C.zone_people_015, wp = tideOnly ? T.ward_people_015 : C.ward_people_015;
-    const wards = F.ward_ids.map((id, i) => ({ id, name: k.wardName(id), p: wp[i] })).filter(w => w.p > 0).sort((a, b) => b.p - a.p), top = wards.slice(0, 8);
+    const wards = F.ward_ids.map((id, i) => ({ id, name: CS.area.part(id), p: wp[i] })).filter(w => w.p > 0).sort((a, b) => b.p - a.p), top = wards.slice(0, 8);
     const st30 = I.station_names || [], stTxt = st30.length ? `${st30.map(esc).join(' and ')} station${st30.length > 1 ? 's' : ''}, ` : 'No station, but ';
     const storm = tideOnly ? '' : `${C.rain_mm} mm of rain in a day ${C.tide === 'high' ? `with a ${C.high_water_m_cd} m high tide at the heaviest hour` : 'at low tide'}${C.drain_mm_h !== baseDrain ? `, with drains carrying ${C.drain_mm_h} mm an hour` : ''}`;
     let f;
     if (tideOnly) f = `With no rain at all, a ${T.level_m_cd} m high tide could reach land where <b>${people(I.people_015)} people</b> live, if no sea wall or gate held it back. At the ${T.alert.level_m_cd} m alert level the count is ${people(T.alert.ind.people_015)}. Sea walls and gates are not in the terrain data, so this is the ground to watch, not a forecast of flooding.`;
     else { const other = pick(C.rain_mm, C.tide, drains.find(d => d !== C.drain_mm_h)), low = pick(C.rain_mm, C.tide === 'high' ? 'low' : 'high', C.drain_mm_h);
-      f = `With ${storm}, water would stand ${d0} cm deep or more where <b>${people(I.people_015)} people</b> live${I.share_people_015 >= 0.001 ? ` (${pct(I.share_people_015, 1)} of the city)` : ''}, and ${d1} cm or more where <b>${people(I.people_030)}</b> live. ` +
+      f = `With ${storm}, water would stand ${d0} cm deep or more where <b>${people(I.people_015)} people</b> live${I.share_people_015 >= 0.001 ? ` (${pct(I.share_people_015, 1)} of ${esc(CS.area.core)}'s residents)` : ''}, and ${d1} cm or more where <b>${people(I.people_030)}</b> live. ` +
         `${stTxt}${nfi(I.bus_stops_030)} bus stops and ${nfi(I.road_km_030)} km of main road would be in ${d1} cm or more.` +
         (other ? ` With drains carrying ${other.drain_mm_h} mm an hour the first count ${other.ind.people_015 < I.people_015 ? 'falls' : 'rises'} to ${people(other.ind.people_015)}.` : low && Math.abs(low.ind.people_015 - I.people_015) > 0.15 * Math.max(I.people_015, 1) ? ` At ${low.tide} tide it would be ${people(low.ind.people_015)}.` : ''); }
-    const kp = [[`People where water stands ${d0} cm or more`, `<b class="num">${people(I.people_015)}</b>${I.share_people_015 ? ` <small>${pct(I.share_people_015, 1)} of the city</small>` : ''}`],
+    const kp = [[`People where water stands ${d0} cm or more`, `<b class="num">${people(I.people_015)}</b>${I.share_people_015 ? ` <small>${pct(I.share_people_015, 1)} of ${esc(CS.area.core)}'s residents</small>` : ''}`],
       [`People where it stands ${d1} cm or more`, `<b class="num">${people(I.people_030)}</b>`],
       [`Of them in slum areas, at ${d0} cm`, `<b class="num">${people(I.slum_people_015)}</b>`],
       [`Stations in ${d1} cm or more`, `<b class="num">${st30.length}</b> <small>of ${city.stations}${st30.length ? ': ' + st30.map(esc).join(', ') : ''}</small>`],
       [`Main road in ${d1} cm or more`, `<b class="num">${nfi(I.road_km_030)}</b> <small>km of ${nfi(city.main_road_km)}</small>`],
       [`Bus stops in ${d1} cm or more`, `<b class="num">${nfi(I.bus_stops_030)}</b> <small>of ${nfi(city.bus_stops)}</small>`]];
-    const bars = top.length ? `<h4>Wards with most people in ${d0} cm of water or more</h4>` + k.bars(top.map(w => [w.id + ' ' + w.name, w.p, people(w.p)]), Math.max(top[0].p, 1)) : '';
+    const bars = top.length ? `<h4>Wards with most people in ${d0} cm of water or more</h4>` + k.bars(top.map(w => [w.name, w.p, people(w.p)]), Math.max(top[0].p, 1)) : '';
 
     // the week ahead, when this build's forecast is still fresh
     const O = F.outlook, age = (Date.now() - Date.parse(O.at)) / 36e5, day = s => new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' });
@@ -71,29 +71,29 @@ Decide.register({
 
     const provs = full && X.provs ? X.provs(k, full) : F.prov, grade = k.gradeOf(full || F, provs), why = (full || F).reliability.why, more = X.detail ? X.detail(k, F, full, { C, tideOnly }) : {};
     const title = tideOnly ? `Land a ${T.level_m_cd} m high tide could reach` : `Standing water after ${C.rain_mm} mm of rain in a day, ${C.tide} tide`;
-    const note = { title, finding: k.plain(f), rows: kp.map(x => [k.plain(x[0]), k.plain(x[1])]), list: [`Wards with most people in ${d0} cm of water or more`, top.map(w => [w.id + ' ' + w.name, people(w.p)])], rel: k.REL[grade][0] + '. ' + why,
-      basis: more.basis || (tideOnly ? `Land lower than a ${T.level_m_cd} m tide and open to the sea, on a 30 m terrain model of Greater Mumbai.` : `${C.name}, with the same rain over the whole city, on a 30 m terrain model of Greater Mumbai.`) + ' People are from Census 2011 placed on a 100 m grid. Stations, bus stops and main roads are from open maps and timetables.',
+    const note = { title, finding: k.plain(f), rows: kp.map(x => [k.plain(x[0]), k.plain(x[1])]), list: [`Wards with most people in ${d0} cm of water or more`, top.map(w => [w.name, people(w.p)])], rel: k.REL[grade][0] + '. ' + why,
+      basis: more.basis || (tideOnly ? `Land lower than a ${T.level_m_cd} m tide and open to the sea, on a 30 m terrain model of ${CS.area.core}.` : `${C.name}, with the same rain over the whole city, on a 30 m terrain model of ${CS.area.core}.`) + ' People are from Census 2011 placed on a 100 m grid. Stations, bus stops and main roads are from open maps and timetables.',
       limits: F.limits.join(' ') };
-    k.out(k.finding(f) + k.tiles(kp) + bars + week + past + known + k.basis(provs) + (more.html || '') + k.checks(full ? full.checks : F.checks, 'Checks on this answer') + k.rel(grade, why) + k.actions(), k.plain(f), note);
+    k.out(k.finding(f) + k.tiles(kp) + bars + (Z.length > F.zone_ids.length ? CS.area.only() : '') + week + past + known + k.basis(provs) + (more.html || '') + k.checks(full ? full.checks : F.checks, 'Checks on this answer') + k.rel(grade, why) + k.actions(), k.plain(f), note);
     k.lead(F);
 
     // the map: water in depth bands where the build carries the layer, people by electoral ward otherwise
     const layer = G ? (tideOnly ? G.tide.data : G.depth[C.id]) : null, view = layer && st.view !== 'people' ? 'depth' : 'people';
     k.views(layer ? [['depth', 'Water depth'], ['people', 'People by ward']] : null, view, v => { st.view = v; k.rerender(); });
-    const val = i => { const j = zix[String(Z[i].id)]; return j == null ? 0 : zp[j]; };
-    const tip = (i, z) => `<b>Electoral ward ${esc(z.id)}</b> · ${esc(z.ward)} ${esc(k.wardName(z.ward))}<br>${val(i) ? nfi(val(i)) + ` people where water stands ${d0} cm or more` : `No one in ${d0} cm of water`}`;
+    const val = i => { const j = zix[String(Z[i].id)]; return j == null ? null : zp[j]; };
+    const tip = (i, z) => `${CS.area.tip(z)}${val(i) ? nfi(val(i)) + ` people where water stands ${d0} cm or more` : `No one in ${d0} cm of water`}`;
     const BL = CS.WATER, sw = (c, css) => `<span class="sw" style="background:${c};${css || ''}"></span>`;
     const spotKey = `<div class="row muted">Places known to flood</div><div class="row">${sw('#0f1c2e', 'width:10px;height:10px;border-radius:50%')}water nearby in the ${main.rain_mm} mm storm</div><div class="row">${sw('#ffffff', 'width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 2px #0f1c2e')}comes out dry</div>`;
     if (view === 'people') {
       k.paint({ title: `People where water stands ${d0} cm or more`, breaks: [1, 250, 1000, 2500], none: true, labels: ['None', 'Under 250', '250 to 1,000', '1,000 to 2,500', '2,500 and over'], cols: [k.NONE].concat(k.SEQ.slice(1)), val, tip });
     } else {
-      k.paint({ title: '', breaks: [], labels: [], cols: ['#ffffff'], fill: 0.02, line: '#aab6c5', val: () => 0, tip });
+      k.paint({ title: '', breaks: [], labels: [], cols: ['#ffffff'], fill: 0.02, line: '#aab6c5', val: i => (val(i) == null ? null : 0), tip });
       const cv = CS.depthPicture(G, layer);
       if (!k.map.getPane('dwater')) { const p = k.map.createPane('dwater'); p.style.zIndex = 405; p.style.pointerEvents = 'none'; }
       const Water = L.ImageOverlay.extend({ _initImage() { const e = this._image = this._url; L.DomUtil.addClass(e, 'leaflet-image-layer'); if (this._zoomAnimated) L.DomUtil.addClass(e, 'leaflet-zoom-animated'); L.DomUtil.addClass(e, 'pxl'); } });
       new Water(cv, G.bounds, { pane: 'dwater', interactive: false }).addTo(k.layer);
       const b = G.bands_m.map(v => Math.round(v * 100));
-      k.legend(`<div class="t">${tideOnly ? `Land a ${T.level_m_cd} m tide could reach` : `Standing water: ${esc(C.label)}`}</div>` + [`${b[0]} to ${b[1]} cm`, `${b[1]} to ${b[2]} cm`, `${b[2]} cm and over`].map((t, i) => `<div class="row">${sw(BL[i])}${t}</div>`).join('') + spotKey + '<div class="row muted">Zoom in to see streets</div>');
+      k.legend(`<div class="t">${tideOnly ? `Land a ${T.level_m_cd} m tide could reach` : `Standing water: ${esc(C.label)}`}</div>` + [`${b[0]} to ${b[1]} cm`, `${b[1]} to ${b[2]} cm`, `${b[2]} cm and over`].map((t, i) => `<div class="row">${sw(BL[i])}${t}</div>`).join('') + (Z.length > F.zone_ids.length ? `<div class="row">${sw('#9aa3ad')}Data not available</div>` : '') + spotKey + '<div class="row muted">Zoom in to see streets</div>');
     }
     const tipOpt = { sticky: true, direction: 'top', opacity: 1, offset: [0, -6] };
     K.spots.forEach(s => { const ll = [s.lat, s.lon];
